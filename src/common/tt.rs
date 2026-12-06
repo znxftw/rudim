@@ -17,16 +17,26 @@ pub struct TranspositionTableEntry {
     pub entry_type: TranspositionEntryType,
 }
 
+#[repr(C, align(32))]
+#[derive(Debug, Clone, Copy, Default)]
+struct TTBucket {
+    depth_replaced: Option<TranspositionTableEntry>,
+    always_replaced: Option<TranspositionTableEntry>,
+}
+
+const _: () = {
+    assert!(size_of::<TTBucket>() == 32);
+    assert!(align_of::<TTBucket>() == 32);
+};
+
 // TODO: profile, tune
-// TODO: bucketed instead of 2-tier
 pub struct TranspositionTable {
-    depth_replaced_entries: Vec<Option<TranspositionTableEntry>>,
-    always_replaced_entries: Vec<Option<TranspositionTableEntry>>,
+    buckets: Vec<TTBucket>,
     capacity: usize,
 }
 
 impl TranspositionTable {
-    // 65536 * 32 * 16 bytes = 32 MB
+    // 65536 * 32 * 32 bytes = 64 MB
     pub const DEFAULT_CAPACITY: usize = 65536 * 32;
 
     pub fn new(capacity: usize) -> Self {
@@ -35,16 +45,15 @@ impl TranspositionTable {
             "Capacity must be a power of two"
         );
         Self {
-            depth_replaced_entries: vec![None; capacity],
-            always_replaced_entries: vec![None; capacity],
+            buckets: vec![TTBucket::default(); capacity],
             capacity,
         }
     }
 
     pub fn resize(&mut self, mb_size: usize) {
         let max_bytes = mb_size * 1024 * 1024;
-        let entry_size = size_of::<Option<TranspositionTableEntry>>();
-        let max_capacity = max_bytes / (2 * entry_size);
+        let bucket_size = size_of::<TTBucket>();
+        let max_capacity = max_bytes / bucket_size;
 
         let capacity = if max_capacity < 1024 {
             1024
@@ -53,8 +62,7 @@ impl TranspositionTable {
         };
 
         self.capacity = capacity;
-        self.depth_replaced_entries = vec![None; capacity];
-        self.always_replaced_entries = vec![None; capacity];
+        self.buckets = vec![TTBucket::default(); capacity];
     }
 
     pub fn capacity(&self) -> usize {
@@ -62,12 +70,7 @@ impl TranspositionTable {
     }
 
     pub fn clear(&mut self) {
-        for entry in self.depth_replaced_entries.iter_mut() {
-            *entry = None;
-        }
-        for entry in self.always_replaced_entries.iter_mut() {
-            *entry = None;
-        }
+        self.buckets.fill(TTBucket::default());
     }
 
     pub fn get_entry(
@@ -79,23 +82,18 @@ impl TranspositionTable {
         ply: u8,
     ) -> (bool, i16, Option<Move>) {
         let index = (hash as usize) & (self.capacity - 1);
+        let bucket = &self.buckets[index];
 
-        let mut found_entry = None;
-        if let Some(e) = self.depth_replaced_entries[index]
+        let entry = if let Some(e) = bucket.depth_replaced
             && e.hash == hash
         {
-            found_entry = Some(e);
-        }
-        if found_entry.is_none()
-            && let Some(e) = self.always_replaced_entries[index]
+            e
+        } else if let Some(e) = bucket.always_replaced
             && e.hash == hash
         {
-            found_entry = Some(e);
-        }
-
-        let entry = match found_entry {
-            Some(e) => e,
-            None => return (false, 0, None),
+            e
+        } else {
+            return (false, 0, None);
         };
 
         if entry.depth < depth {
@@ -140,15 +138,16 @@ impl TranspositionTable {
             entry_type,
         });
 
-        if let Some(existing) = self.depth_replaced_entries[index] {
+        let bucket = &mut self.buckets[index];
+        if let Some(existing) = bucket.depth_replaced {
             if existing.depth >= depth {
-                self.always_replaced_entries[index] = new_entry;
+                bucket.always_replaced = new_entry;
             } else {
-                self.always_replaced_entries[index] = self.depth_replaced_entries[index];
-                self.depth_replaced_entries[index] = new_entry;
+                bucket.always_replaced = bucket.depth_replaced;
+                bucket.depth_replaced = new_entry;
             }
         } else {
-            self.depth_replaced_entries[index] = new_entry;
+            bucket.depth_replaced = new_entry;
         }
     }
 
