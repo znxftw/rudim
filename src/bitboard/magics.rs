@@ -6,6 +6,24 @@ use crate::common::constants::{MAX_MASK_INDEX, MAX_RETRY_COUNT};
 use crate::common::random;
 use crate::common::square::Square;
 
+/// Precomputed per-square magic bitboard lookup metadata packed into a 32-byte half-cache-line.
+#[derive(Debug, Clone, Copy)]
+#[repr(C, align(32))]
+pub struct MagicEntry {
+    pub mask: u64,
+    pub magic: u64,
+    pub shift: u32,
+    pub offset: u32,
+}
+
+impl MagicEntry {
+    #[inline(always)]
+    pub const fn index(&self, occupancy: Bitboard) -> usize {
+        let relevant = occupancy.0 & self.mask;
+        (relevant.wrapping_mul(self.magic).wrapping_shr(self.shift) as usize) + self.offset as usize
+    }
+}
+
 // Precalculated by generate_all_magic_numbers()
 pub const BISHOP_MAGICS: [u64; 64] = [
     572335195422784,
