@@ -114,8 +114,4 @@ Run all quality checks: `make quality`
 
 ## Contributing
 
-PRs are welcome.
-
-Before opening a PR, please run all the quality checks and perft.
-
-If your change affects search strength, run a 1000 match 10+0.1 tournament as well.
+Please see [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
