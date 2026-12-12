@@ -16,7 +16,8 @@ fn find_move_from_move_list(board: &mut BoardState, expected_move: Move) -> Move
         if m.mv.source() == expected_move.source()
             && m.mv.target() == expected_move.target()
             && (expected_move.move_type() == MoveType::Quiet
-                || m.mv.move_type().promotion_piece() == expected_move.move_type().promotion_piece())
+                || m.mv.move_type().promotion_piece()
+                    == expected_move.move_type().promotion_piece())
         {
             return m.mv;
         }

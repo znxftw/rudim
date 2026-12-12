@@ -372,7 +372,8 @@ mod tests {
                 if m.mv.source() == parsed_move.source()
                     && m.mv.target() == parsed_move.target()
                     && (parsed_move.move_type() == MoveType::Quiet
-                        || m.mv.move_type().promotion_piece() == parsed_move.move_type().promotion_piece())
+                        || m.mv.move_type().promotion_piece()
+                            == parsed_move.move_type().promotion_piece())
                 {
                     found_move = m.mv;
                     break;

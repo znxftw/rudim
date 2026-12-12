@@ -207,7 +207,9 @@ mod tests {
         let has_bad_capture = good_captures
             .iter()
             .any(|m| m.source() == Square::D2 && m.target() == Square::D4);
-        let has_quiets = good_captures.iter().any(|m| m.move_type() == MoveType::Quiet);
+        let has_quiets = good_captures
+            .iter()
+            .any(|m| m.move_type() == MoveType::Quiet);
 
         assert!(has_good_capture);
         assert!(!has_bad_capture);

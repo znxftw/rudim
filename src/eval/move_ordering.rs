@@ -105,7 +105,8 @@ impl MoveOrdering {
             let prev_side = board_state.side_to_move.other();
             let prev_piece = board_state.piece_mapping[prev_mv.target() as usize];
             if prev_piece != Piece::None {
-                self.counter_moves[prev_side as usize][prev_piece as usize][prev_mv.target() as usize]
+                self.counter_moves[prev_side as usize][prev_piece as usize]
+                    [prev_mv.target() as usize]
             } else {
                 Move::NO_MOVE
             }
