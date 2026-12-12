@@ -9,7 +9,7 @@ use crate::board::state::BoardState;
 use crate::common::castle::Castle as RudimCastle;
 use crate::common::move_type::MoveType;
 use crate::common::moves::Move;
-use crate::common::piece::Piece as RudimPiece;
+use crate::common::piece::{ColoredPiece, Piece as RudimPiece};
 use crate::common::side::Side as RudimSide;
 use crate::common::square::Square as RudimSquare;
 use crate::search::search_state::SearchState;
@@ -87,15 +87,15 @@ pub fn board_state_to_viriboard(rudim_state: &BoardState) -> ViriBoard {
     viriboard.set_fullmove_clock((1 + rudim_state.move_count / 2) as u16);
 
     for rudim_idx in 0..64 {
-        let piece = rudim_state.piece_mapping[rudim_idx];
-        if piece != RudimPiece::None {
-            let side = if rudim_state.occupancies[RudimSide::White].get_bit(rudim_idx) == 1 {
-                ViriColour::White
-            } else {
-                ViriColour::Black
+        let colored_piece = rudim_state.piece_mapping[rudim_idx];
+        if colored_piece != ColoredPiece::None {
+            let side = match colored_piece.side() {
+                RudimSide::White => ViriColour::White,
+                RudimSide::Black => ViriColour::Black,
+                RudimSide::Both => unreachable!(),
             };
 
-            let viri_pt = match piece {
+            let viri_pt = match colored_piece.piece() {
                 RudimPiece::Pawn => ViriPieceType::Pawn,
                 RudimPiece::Knight => ViriPieceType::Knight,
                 RudimPiece::Bishop => ViriPieceType::Bishop,

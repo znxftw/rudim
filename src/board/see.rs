@@ -50,7 +50,7 @@ impl BoardState {
         let mut last_captured_piece = if mv.is_promotion() {
             mv.move_type().promotion_piece()
         } else {
-            self.piece_mapping[source as usize]
+            self.piece_mapping[source as usize].piece()
         };
         side = side.other();
 
@@ -90,7 +90,7 @@ impl BoardState {
         if mv.move_type() == MoveType::EnPassant {
             Piece::Pawn
         } else {
-            self.piece_mapping[mv.target() as usize]
+            self.piece_mapping[mv.target() as usize].piece()
         }
     }
 

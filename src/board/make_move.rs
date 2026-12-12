@@ -2,7 +2,7 @@ use crate::bitboard::attacks::{FILE_A, FILE_H};
 use crate::board::state::{BoardState, CASTLING_CONSTANTS};
 use crate::common::castle::Castle;
 use crate::common::moves::Move;
-use crate::common::piece::Piece;
+use crate::common::piece::{ColoredPiece, Piece};
 use crate::common::side::Side;
 use crate::common::square::Square;
 use crate::common::zobrist;
@@ -19,8 +19,8 @@ impl BoardState {
         let original_castling_rights = self.castle;
         let original_half_move_clock = self.half_move_clock;
 
-        self.board_hash ^=
-            zobrist::zobrist_table()[self.get_piece_on(m.source()) as usize][m.source() as usize];
+        self.board_hash ^= zobrist::zobrist_table()
+            [self.piece_mapping[m.source() as usize] as usize][m.source() as usize];
         let moved_piece = self.remove_piece(m.source(), true);
         if moved_piece == Piece::Pawn || m.is_capture() {
             self.half_move_clock = 0;
@@ -44,8 +44,8 @@ impl BoardState {
         }
 
         self.add_piece(m.target(), self.side_to_move, final_moved_piece, true);
-        self.board_hash ^=
-            zobrist::zobrist_table()[self.get_piece_on(m.target()) as usize][m.target() as usize];
+        self.board_hash ^= zobrist::zobrist_table()
+            [ColoredPiece::new(self.side_to_move, final_moved_piece) as usize][m.target() as usize];
 
         self.flush_pending_updates(next_idx);
         self.update_castling_rights(m);
@@ -79,8 +79,8 @@ impl BoardState {
             m.target()
         };
 
-        self.board_hash ^= zobrist::zobrist_table()[self.get_piece_on(target_square) as usize]
-            [target_square as usize];
+        self.board_hash ^= zobrist::zobrist_table()
+            [self.piece_mapping[target_square as usize] as usize][target_square as usize];
         self.half_move_clock = 0;
 
         self.remove_piece(target_square, true)
@@ -118,12 +118,12 @@ impl BoardState {
     }
 
     fn move_rook_from(&mut self, source: Square, target: Square, side: Side) {
-        let rook_index = self.get_piece_on(source);
+        let rook_index = ColoredPiece::new(side, Piece::Rook) as usize;
         self.remove_piece(source, true);
         self.add_piece(target, side, Piece::Rook, true);
 
-        self.board_hash ^= zobrist::zobrist_table()[rook_index as usize][source as usize];
-        self.board_hash ^= zobrist::zobrist_table()[rook_index as usize][target as usize];
+        self.board_hash ^= zobrist::zobrist_table()[rook_index][source as usize];
+        self.board_hash ^= zobrist::zobrist_table()[rook_index][target as usize];
     }
 
     pub fn unmake_move(&mut self, m: Move) {

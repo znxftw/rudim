@@ -3,7 +3,7 @@ use crate::common::constants::{MAX_PLY, PIECES, SIDES, SQUARES};
 use crate::common::move_list::ScoredMove;
 use crate::common::move_type::MoveType;
 use crate::common::moves::Move;
-use crate::common::piece::Piece;
+use crate::common::piece::{ColoredPiece, Piece};
 use crate::common::side::Side;
 use crate::common::square::Square;
 
@@ -103,7 +103,7 @@ impl MoveOrdering {
     ) {
         let counter_move = if let Some(prev_mv) = previous_move {
             let prev_side = board_state.side_to_move.other();
-            let prev_piece = board_state.piece_mapping[prev_mv.target() as usize];
+            let prev_piece = board_state.piece_mapping[prev_mv.target() as usize].piece();
             if prev_piece != Piece::None {
                 self.counter_moves[prev_side as usize][prev_piece as usize]
                     [prev_mv.target() as usize]
@@ -127,10 +127,10 @@ impl MoveOrdering {
             } else if prom_piece != Piece::None {
                 move_obj.score = -20000;
             } else {
-                let piece = board_state.get_piece_on(move_obj.mv.source());
-                if piece != -1 {
+                let cp = board_state.piece_mapping[move_obj.mv.source() as usize];
+                if cp != ColoredPiece::None {
                     let history_score =
-                        self.history_moves[piece as usize][move_obj.mv.target() as usize];
+                        self.history_moves[cp as usize][move_obj.mv.target() as usize];
                     move_obj.score = history_score;
                 }
             }

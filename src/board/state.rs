@@ -7,7 +7,7 @@ use crate::board::history::History;
 use crate::common::castle::Castle;
 use crate::common::constants::{PIECES, SIDES, SQUARES};
 use crate::common::game_phase::{add_phase, get_clipped_phase, remove_phase};
-use crate::common::piece::{Piece, PieceMap};
+use crate::common::piece::{ColoredPiece, Piece, PieceMap};
 use crate::common::side::{Side, SideMap};
 use crate::common::square::Square;
 use crate::eval::nnue::loader::Network;
@@ -28,7 +28,7 @@ pub const CASTLING_CONSTANTS: [u8; SQUARES] = [
 pub struct BoardState {
     pub pieces: PieceMap<Bitboard>,
     pub occupancies: SideMap<Bitboard>,
-    pub piece_mapping: [Piece; SQUARES],
+    pub piece_mapping: [ColoredPiece; SQUARES],
     pub side_to_move: Side,
     pub en_passant_square: Square,
     pub castle: Castle,
@@ -55,7 +55,7 @@ impl BoardState {
         Self {
             pieces: PieceMap([Bitboard(0); PIECES]),
             occupancies: SideMap([Bitboard(0); SIDES]),
-            piece_mapping: [Piece::None; SQUARES],
+            piece_mapping: [ColoredPiece::None; SQUARES],
             side_to_move: Side::White,
             en_passant_square: Square::NoSquare,
             castle: Castle::NONE,
@@ -88,7 +88,7 @@ impl BoardState {
         let sq = square as usize;
         self.pieces[piece].set_bit(sq);
         self.occupancies[side].set_bit(sq);
-        self.piece_mapping[sq] = piece;
+        self.piece_mapping[sq] = ColoredPiece::new(side, piece);
         self.phase = add_phase(self.phase, piece);
 
         if update_nnue {
@@ -99,18 +99,13 @@ impl BoardState {
     #[inline(always)]
     pub fn remove_piece(&mut self, square: Square, update_nnue: bool) -> Piece {
         let sq = square as usize;
-        let piece = self.piece_mapping[sq];
-
-        let side = if self.occupancies[Side::White].get_bit(sq) == 1 {
-            Side::White
-        } else {
-            Side::Black
-        };
+        let colored_piece = self.piece_mapping[sq];
+        let piece = colored_piece.piece();
+        let side = colored_piece.side();
 
         self.pieces[piece].clear_bit(sq);
-        self.occupancies[Side::White].clear_bit(sq);
-        self.occupancies[Side::Black].clear_bit(sq);
-        self.piece_mapping[sq] = Piece::None;
+        self.occupancies[side].clear_bit(sq);
+        self.piece_mapping[sq] = ColoredPiece::None;
         self.phase = remove_phase(self.phase, piece);
 
         if update_nnue {
@@ -120,24 +115,23 @@ impl BoardState {
         piece
     }
 
+    #[inline(always)]
     pub fn get_piece_on_side(&self, square: Square, side: Side) -> usize {
-        let piece = self.piece_mapping[square as usize];
-        if self.occupancies[side].get_bit(square as usize) == 1 {
-            piece as usize
+        let cp = self.piece_mapping[square as usize];
+        if cp.side() == side {
+            cp.piece() as usize
         } else {
             Piece::None as usize
         }
     }
 
+    #[inline(always)]
     pub fn get_piece_on(&self, square: Square) -> i32 {
-        let piece = self.piece_mapping[square as usize];
-        if piece == Piece::None {
-            return -1;
-        }
-        if self.occupancies[Side::White].get_bit(square as usize) == 1 {
-            piece as i32
+        let cp = self.piece_mapping[square as usize];
+        if cp == ColoredPiece::None {
+            -1
         } else {
-            6 + piece as i32
+            cp as i32
         }
     }
 
@@ -221,7 +215,7 @@ mod tests {
         assert_eq!(board.occupancies[Side::White].get_bit(sq), 1);
         assert_eq!(board.occupancy().get_bit(sq), 1);
         assert_eq!(board.occupancies[Side::Black].get_bit(sq), 0);
-        assert_eq!(board.piece_mapping[sq], Piece::Pawn);
+        assert_eq!(board.piece_mapping[sq], ColoredPiece::WhitePawn);
         assert_eq!(board.phase, 0);
     }
 
@@ -237,7 +231,7 @@ mod tests {
         assert_eq!(board.get_pieces(Side::Black, Piece::Queen).get_bit(sq), 0);
         assert_eq!(board.occupancies[Side::Black].get_bit(sq), 0);
         assert_eq!(board.occupancy().get_bit(sq), 0);
-        assert_eq!(board.piece_mapping[sq], Piece::None);
+        assert_eq!(board.piece_mapping[sq], ColoredPiece::None);
     }
 
     #[test]

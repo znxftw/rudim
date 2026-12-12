@@ -1,4 +1,5 @@
 use crate::board::state::BoardState;
+use crate::common::piece::ColoredPiece;
 use crate::common::side::Side;
 use crate::common::square::Square;
 
@@ -42,9 +43,9 @@ pub fn get_board_hash(board_state: &BoardState) -> u64 {
     let mut current_hash = 0;
 
     for square in 0..64 {
-        let piece = board_state.get_piece_on(Square::from(square));
-        if piece != -1 {
-            current_hash ^= zobrist_table()[piece as usize][square];
+        let cp = board_state.piece_mapping[square];
+        if cp != ColoredPiece::None {
+            current_hash ^= zobrist_table()[cp as usize][square];
         }
     }
 
