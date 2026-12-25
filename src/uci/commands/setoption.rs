@@ -1,4 +1,4 @@
-use crate::uci::UciClient;
+use crate::uci::{UciClient, cli};
 
 impl UciClient {
     pub(crate) fn run_setoption(&mut self, parameters: &[&str]) {
@@ -32,6 +32,13 @@ impl UciClient {
                 state.tt.resize(mb_size);
             }
             // else, as per UCI specs, we should just ignore it (e.g. attempt to resize mid-search)
+        } else if name.eq_ignore_ascii_case("Threads")
+            && let Ok(threads) = value.parse::<i32>()
+            && threads != 1
+        {
+            cli::write_line(&format!(
+                "info string Threads value {threads} is not supported; using 1"
+            ));
         }
     }
 }
@@ -62,5 +69,22 @@ mod tests {
             let state = uci_client.search_state.lock().unwrap();
             assert_eq!(state.tt.capacity(), 32768); // 1MB
         }
+    }
+
+    #[test]
+    fn should_accept_threads_option_without_changing_hash() {
+        let mut uci_client = UciClient::new();
+        let initial_capacity = uci_client.search_state.lock().unwrap().tt.capacity();
+
+        uci_client.run_setoption(&["name", "Threads", "value", "1"]);
+        uci_client.run_setoption(&["name", "threads", "value", "4"]);
+        uci_client.run_setoption(&["name", "THREADS", "value", "0"]);
+        uci_client.run_setoption(&["name", "Threads", "value", "-1"]);
+        uci_client.run_setoption(&["name", "Threads", "value", "invalid"]);
+
+        assert_eq!(
+            uci_client.search_state.lock().unwrap().tt.capacity(),
+            initial_capacity
+        );
     }
 }
