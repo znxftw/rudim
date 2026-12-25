@@ -12,12 +12,14 @@ pub const INPUT_SIZE: usize = 768;
 
 pub const SCALE: i32 = 400;
 
-pub fn evaluate(board: &BoardState) -> i16 {
+pub fn evaluate(board: &mut BoardState) -> i16 {
     let network = Network::get_embedded();
     evaluate_internal(board, network)
 }
 
-pub fn evaluate_internal(board: &BoardState, network: &Network) -> i16 {
+pub fn evaluate_internal(board: &mut BoardState, network: &Network) -> i16 {
+    board.ensure_accumulators_updated(network);
+
     let side_to_move = board.side_to_move;
     let (acc_active, acc_passive) = if side_to_move == Side::White {
         (
@@ -81,7 +83,7 @@ mod tests {
         board.history.accumulators[idx].black.state.fill(20);
 
         board.side_to_move = Side::White;
-        let score = evaluate_internal(&board, &network);
+        let score = evaluate_internal(&mut board, &network);
 
         // Active state value: 10.clamp(0, 255) = 10. screlu = 10 * 10 = 100.
         // Passive state value: 20.clamp(0, 255) = 20. screlu = 20 * 20 = 400.

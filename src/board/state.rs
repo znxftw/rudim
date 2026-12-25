@@ -37,12 +37,6 @@ pub struct BoardState {
     pub board_hash: u64,
     pub half_move_clock: u8,
     pub history: History,
-    pub pending_adds_w: [usize; 2],
-    pub pending_dels_w: [usize; 2],
-    pub pending_adds_b: [usize; 2],
-    pub pending_dels_b: [usize; 2],
-    pub pending_adds: u8,
-    pub pending_removes: u8,
 }
 
 impl BoardState {
@@ -51,6 +45,7 @@ impl BoardState {
         let mut history = History::new();
         history.accumulators[0].white.init_with_biases(network);
         history.accumulators[0].black.init_with_biases(network);
+        history.accumulator_deltas[0].computed = true;
 
         Self {
             pieces: PieceMap([Bitboard(0); PIECES]),
@@ -64,12 +59,6 @@ impl BoardState {
             board_hash: 0,
             half_move_clock: 0,
             history,
-            pending_adds_w: [0; 2],
-            pending_dels_w: [0; 2],
-            pending_adds_b: [0; 2],
-            pending_dels_b: [0; 2],
-            pending_adds: 0,
-            pending_removes: 0,
         }
     }
 
@@ -350,6 +339,7 @@ mod tests {
         let network = Network::get_embedded();
 
         let mut board = BoardState::starting_position();
+        board.ensure_accumulators_updated(network);
 
         let expected_white = board.history.accumulators[board.history.index].white;
         let expected_black = board.history.accumulators[board.history.index].black;
@@ -392,6 +382,7 @@ mod tests {
             board.make_move(m);
             move_history.push(m);
 
+            board.ensure_accumulators_updated(network);
             let current_white = board.history.accumulators[board.history.index].white;
             let current_black = board.history.accumulators[board.history.index].black;
 
@@ -413,6 +404,7 @@ mod tests {
         while let Some(m) = move_history.pop() {
             board.unmake_move(m);
 
+            board.ensure_accumulators_updated(network);
             let current_white = board.history.accumulators[board.history.index].white;
             let current_black = board.history.accumulators[board.history.index].black;
 

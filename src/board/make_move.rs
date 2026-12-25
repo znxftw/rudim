@@ -9,9 +9,8 @@ use crate::common::zobrist;
 
 impl BoardState {
     pub fn make_move(&mut self, m: Move) {
-        let current_idx = self.history.index;
-        let next_idx = current_idx + 1;
-        self.history.accumulators[next_idx] = self.history.accumulators[current_idx];
+        let next_idx = self.history.index + 1;
+        self.history.accumulator_deltas[next_idx].reset();
 
         let captured_piece = Piece::None;
         let original_board_hash = self.board_hash;
@@ -47,7 +46,6 @@ impl BoardState {
         self.board_hash ^=
             zobrist::zobrist_table()[self.get_piece_on(m.target()) as usize][m.target() as usize];
 
-        self.flush_pending_updates(next_idx);
         self.update_castling_rights(m);
         self.update_en_passant(m);
         self.flip_side_to_move();
@@ -268,9 +266,8 @@ impl BoardState {
     }
 
     pub fn make_null_move(&mut self) {
-        let current_idx = self.history.index;
-        let next_idx = current_idx + 1;
-        self.history.accumulators[next_idx] = self.history.accumulators[current_idx];
+        let next_idx = self.history.index + 1;
+        self.history.accumulator_deltas[next_idx].reset();
 
         self.history.save(
             Piece::None,
