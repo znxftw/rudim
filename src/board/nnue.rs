@@ -27,17 +27,11 @@ impl BoardState {
         }
     }
 
-    #[inline(always)]
-    pub fn ensure_accumulators_updated(&mut self, network: &Network) {
+    pub fn update_accumulators(&mut self, network: &Network) {
         let target_idx = self.history.index;
         if self.history.accumulator_deltas[target_idx].computed {
             return;
         }
-        self.update_accumulators_slow(target_idx, network);
-    }
-
-    #[inline(never)]
-    fn update_accumulators_slow(&mut self, target_idx: usize, network: &Network) {
         let mut base = target_idx;
         while base > 0 && !self.history.accumulator_deltas[base].computed {
             base -= 1;
@@ -66,13 +60,13 @@ impl BoardState {
                         .add_feature_from(&prev.black, delta.adds_b[0] as usize, network);
                 }
                 (1, 1) => {
-                    curr.white.add_1_sub_1_from(
+                    curr.white.add_1_sub_1(
                         &prev.white,
                         delta.adds_w[0] as usize,
                         delta.dels_w[0] as usize,
                         network,
                     );
-                    curr.black.add_1_sub_1_from(
+                    curr.black.add_1_sub_1(
                         &prev.black,
                         delta.adds_b[0] as usize,
                         delta.dels_b[0] as usize,
@@ -80,14 +74,14 @@ impl BoardState {
                     );
                 }
                 (1, 2) => {
-                    curr.white.add_1_sub_2_from(
+                    curr.white.add_1_sub_2(
                         &prev.white,
                         delta.adds_w[0] as usize,
                         delta.dels_w[0] as usize,
                         delta.dels_w[1] as usize,
                         network,
                     );
-                    curr.black.add_1_sub_2_from(
+                    curr.black.add_1_sub_2(
                         &prev.black,
                         delta.adds_b[0] as usize,
                         delta.dels_b[0] as usize,
@@ -96,7 +90,7 @@ impl BoardState {
                     );
                 }
                 (2, 2) => {
-                    curr.white.add_2_sub_2_from(
+                    curr.white.add_2_sub_2(
                         &prev.white,
                         delta.adds_w[0] as usize,
                         delta.adds_w[1] as usize,
@@ -104,7 +98,7 @@ impl BoardState {
                         delta.dels_w[1] as usize,
                         network,
                     );
-                    curr.black.add_2_sub_2_from(
+                    curr.black.add_2_sub_2(
                         &prev.black,
                         delta.adds_b[0] as usize,
                         delta.adds_b[1] as usize,
@@ -181,7 +175,7 @@ mod tests {
     use crate::common::moves::Move;
 
     fn assert_matches_refresh(board: &mut BoardState, network: &Network, label: &str) {
-        board.ensure_accumulators_updated(network);
+        board.update_accumulators(network);
         let idx = board.history.index;
         assert!(
             board.history.accumulator_deltas[idx].computed,
@@ -225,7 +219,7 @@ mod tests {
         let mut board =
             BoardState::parse_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
         assert!(!board.history.accumulator_deltas[0].computed);
-        board.ensure_accumulators_updated(network);
+        board.update_accumulators(network);
         assert_matches_refresh(&mut board, network, "initial fen");
 
         let seq = ["d2d4", "e5d4", "c2c4", "d7d5", "c4c5"];
@@ -239,7 +233,7 @@ mod tests {
         // En passant chain without intermediate eval
         let mut ep_board =
             BoardState::parse_fen("rnbqkbnr/ppp2ppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2");
-        ep_board.ensure_accumulators_updated(network);
+        ep_board.update_accumulators(network);
         let ep = find_move(&mut ep_board, "e5d6");
         ep_board.make_move(ep);
         let reply = find_move(&mut ep_board, "c7d6");
@@ -249,7 +243,7 @@ mod tests {
 
         // Castling + promotion chain without intermediate eval (b8 blocks rank-8 attack)
         let mut castle_board = BoardState::parse_fen("1r2k2r/P7/8/8/8/8/8/R3K2R w KQk - 0 1");
-        castle_board.ensure_accumulators_updated(network);
+        castle_board.update_accumulators(network);
         let promo = find_move(&mut castle_board, "a7a8q");
         castle_board.make_move(promo);
         let b_castle = find_move(&mut castle_board, "e8g8");
@@ -264,7 +258,7 @@ mod tests {
     fn test_lazy_null_move_chain() {
         let network = Network::get_embedded();
         let mut board = BoardState::starting_position();
-        board.ensure_accumulators_updated(network);
+        board.update_accumulators(network);
 
         let e4 = find_move(&mut board, "e2e4");
         board.make_move(e4);
@@ -284,7 +278,7 @@ mod tests {
     fn test_lazy_sibling_branch_does_not_leak_cached_state() {
         let network = Network::get_embedded();
         let mut board = BoardState::starting_position();
-        board.ensure_accumulators_updated(network);
+        board.update_accumulators(network);
 
         let e4 = find_move(&mut board, "e2e4");
         board.make_move(e4);
@@ -301,7 +295,7 @@ mod tests {
     fn test_lazy_unmake_preserves_parent_computed_state() {
         let network = Network::get_embedded();
         let mut board = BoardState::starting_position();
-        board.ensure_accumulators_updated(network);
+        board.update_accumulators(network);
         let root_w = board.history.accumulators[0].white;
         let root_b = board.history.accumulators[0].black;
 

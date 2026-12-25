@@ -18,7 +18,7 @@ pub fn evaluate(board: &mut BoardState) -> i16 {
 }
 
 pub fn evaluate_internal(board: &mut BoardState, network: &Network) -> i16 {
-    board.ensure_accumulators_updated(network);
+    board.update_accumulators(network);
 
     let side_to_move = board.side_to_move;
     let (acc_active, acc_passive) = if side_to_move == Side::White {

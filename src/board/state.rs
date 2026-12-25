@@ -339,7 +339,7 @@ mod tests {
         let network = Network::get_embedded();
 
         let mut board = BoardState::starting_position();
-        board.ensure_accumulators_updated(network);
+        board.update_accumulators(network);
 
         let expected_white = board.history.accumulators[board.history.index].white;
         let expected_black = board.history.accumulators[board.history.index].black;
@@ -382,7 +382,7 @@ mod tests {
             board.make_move(m);
             move_history.push(m);
 
-            board.ensure_accumulators_updated(network);
+            board.update_accumulators(network);
             let current_white = board.history.accumulators[board.history.index].white;
             let current_black = board.history.accumulators[board.history.index].black;
 
@@ -404,7 +404,7 @@ mod tests {
         while let Some(m) = move_history.pop() {
             board.unmake_move(m);
 
-            board.ensure_accumulators_updated(network);
+            board.update_accumulators(network);
             let current_white = board.history.accumulators[board.history.index].white;
             let current_black = board.history.accumulators[board.history.index].black;
 
