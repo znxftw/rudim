@@ -33,10 +33,9 @@ fn main() {
             search_state.reset_search();
             let mut board = BoardState::parse_fen(STARTING_FEN);
             let cancellation_token = AtomicBool::new(false);
-            let mut debug_mode = false;
 
             let start_time = Instant::now();
-            board.find_best_move(15, &cancellation_token, &mut debug_mode, &mut search_state);
+            board.find_best_move(15, &cancellation_token, false, &mut search_state);
             let duration = start_time.elapsed();
 
             let elapsed_secs = duration.as_secs_f64();
@@ -113,7 +112,6 @@ fn run_searches() {
     ];
 
     let cancellation_token = AtomicBool::new(false);
-    let mut debug_mode = true;
     let mut search_state = SearchState::new();
 
     for (name, fen) in positions {
@@ -127,12 +125,8 @@ fn run_searches() {
 
         let mut board = BoardState::parse_fen(fen);
         let start_time = Instant::now();
-        let best_move = board.find_best_move(
-            PROFILE_DEPTH,
-            &cancellation_token,
-            &mut debug_mode,
-            &mut search_state,
-        );
+        let best_move =
+            board.find_best_move(PROFILE_DEPTH, &cancellation_token, true, &mut search_state);
         let duration = start_time.elapsed();
 
         let promo = best_move

@@ -11,7 +11,7 @@ pub fn search(
     board_state: &mut BoardState,
     depth: u8,
     cancellation_token: &AtomicBool,
-    debug_mode: &mut bool,
+    emit_info: bool,
     search_state: &mut SearchState,
 ) {
     search_state.reset_search();
@@ -92,7 +92,7 @@ pub fn search(
             .collect::<Vec<String>>()
             .join(" ");
 
-        if *debug_mode {
+        if emit_info {
             let score_str = format_score(search_state.score);
             println!(
                 "info depth {} score {} nodes {} time {} nps {} pv {}",

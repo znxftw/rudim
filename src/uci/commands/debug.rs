@@ -18,6 +18,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn should_default_debug_mode_to_off() {
+        let uci_client = UciClient::new();
+        assert!(!uci_client.debug_mode.load(Ordering::Relaxed));
+    }
+
+    #[test]
     fn should_set_debug_mode_on() {
         let mut uci_client = UciClient::new();
         uci_client.run_debug(&["on"]);
@@ -27,6 +33,7 @@ mod tests {
     #[test]
     fn should_set_debug_mode_off() {
         let mut uci_client = UciClient::new();
+        uci_client.run_debug(&["on"]);
         uci_client.run_debug(&["off"]);
         assert!(!uci_client.debug_mode.load(Ordering::Relaxed));
     }
