@@ -109,17 +109,25 @@ impl UciClient {
     }
 }
 
-pub(crate) fn output_best_move(move_obj: Move) {
+pub(crate) fn format_best_move(move_obj: Move) -> String {
+    if move_obj == Move::NO_MOVE {
+        return "bestmove 0000".to_string();
+    }
+
     let promotion = move_obj
         .promotion_char()
         .map(|c| c.to_string())
         .unwrap_or_default();
-    cli::write_line(&format!(
+    format!(
         "bestmove {}{}{}",
         move_obj.source(),
         move_obj.target(),
         promotion
-    ));
+    )
+}
+
+pub(crate) fn output_best_move(move_obj: Move) {
+    cli::write_line(&format_best_move(move_obj));
 }
 
 pub(crate) fn get_parameter(name: &str, parameters: &[&str], fallback: i32) -> i32 {
@@ -136,4 +144,25 @@ pub(crate) fn get_parameter(name: &str, parameters: &[&str], fallback: i32) -> i
 
 pub(crate) fn has_flag(name: &str, parameters: &[&str]) -> bool {
     parameters.contains(&name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::move_type::MoveType;
+    use crate::common::square::Square;
+
+    #[test]
+    fn format_best_move_returns_0000_when_no_move_found() {
+        assert_eq!(format_best_move(Move::NO_MOVE), "bestmove 0000");
+    }
+
+    #[test]
+    fn format_best_move_formats_regular_and_promotion_moves() {
+        let regular = Move::new(Square::E2, Square::E4, MoveType::Quiet);
+        assert_eq!(format_best_move(regular), "bestmove e2e4");
+
+        let promotion = Move::new(Square::E7, Square::E8, MoveType::QueenPromotion);
+        assert_eq!(format_best_move(promotion), "bestmove e7e8q");
+    }
 }
