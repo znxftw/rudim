@@ -29,15 +29,9 @@ fn find_move_from_move_list(board: &mut BoardState, expected_move: Move) -> Move
 fn assert_traversal(position: &str, expected_nodes: i32, expected_score: i16, depth: u8) {
     let mut board_state = BoardState::parse_fen(position);
     let cancellation_token = AtomicBool::new(false);
-    let mut debug_mode = false;
     let mut search_state = SearchState::new();
 
-    board_state.find_best_move(
-        depth,
-        &cancellation_token,
-        &mut debug_mode,
-        &mut search_state,
-    );
+    board_state.find_best_move(depth, &cancellation_token, false, &mut search_state);
 
     assert_eq!(expected_nodes, search_state.nodes);
     assert_eq!(expected_score, search_state.score);
@@ -53,14 +47,9 @@ fn assert_tactic_best_move(fen: &str, move_lan: &str) {
         cancellation_writer.store(true, Ordering::Relaxed);
     });
 
-    let mut debug_mode = false;
     let mut search_state = SearchState::new();
-    let best_move = board_state.find_best_move(
-        25,
-        cancellation_token.as_ref(),
-        &mut debug_mode,
-        &mut search_state,
-    );
+    let best_move =
+        board_state.find_best_move(25, cancellation_token.as_ref(), false, &mut search_state);
 
     let expected_move =
         Move::parse_long_algebraic(move_lan).expect("Failed to parse expected move");

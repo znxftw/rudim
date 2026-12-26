@@ -290,7 +290,6 @@ pub fn run(output_path: &str, num_games: usize, book_path: &str, depth: u8, num_
 
             s.spawn(move || {
                 let cancellation_token = AtomicBool::new(false);
-                let mut debug_mode = false;
                 let mut search_state = SearchState::new();
 
                 for _ in 0..thread_games {
@@ -305,7 +304,7 @@ pub fn run(output_path: &str, num_games: usize, book_path: &str, depth: u8, num_
                     let _ = board_state.find_best_move(
                         depth,
                         &cancellation_token,
-                        &mut debug_mode,
+                        false,
                         &mut search_state,
                     );
                     let initial_eval = search_state.score;
@@ -323,7 +322,7 @@ pub fn run(output_path: &str, num_games: usize, book_path: &str, depth: u8, num_
                         let best_move = board_state.find_best_move(
                             depth,
                             &cancellation_token,
-                            &mut debug_mode,
+                            false,
                             &mut search_state,
                         );
 

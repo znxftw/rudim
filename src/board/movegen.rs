@@ -26,10 +26,10 @@ impl BoardState {
         &mut self,
         depth: u8,
         cancellation_token: &AtomicBool,
-        debug_mode: &mut bool,
+        emit_info: bool,
         search_state: &mut SearchState,
     ) -> Move {
-        iterative_deepening::search(self, depth, cancellation_token, debug_mode, search_state);
+        iterative_deepening::search(self, depth, cancellation_token, emit_info, search_state);
         search_state.best_move
     }
 

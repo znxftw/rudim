@@ -53,7 +53,7 @@ impl UciClient {
     pub(crate) fn new() -> Self {
         Self {
             board: Arc::new(Mutex::new(BoardState::parse_fen(STARTING_FEN))),
-            debug_mode: Arc::new(AtomicBool::new(true)),
+            debug_mode: Arc::new(AtomicBool::new(false)),
             current_search: None,
             search_state: Arc::new(Mutex::new(crate::search::search_state::SearchState::new())),
             is_ready: false,

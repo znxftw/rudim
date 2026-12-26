@@ -44,7 +44,6 @@ impl UciClient {
             resolve_search_limits(infinite, movetime, clock, increment, depth);
 
         let board = Arc::clone(&self.board);
-        let debug = Arc::clone(&self.debug_mode);
         let cancel_for_search = Arc::clone(&cancel_token);
         let search_state = Arc::clone(&self.search_state);
 
@@ -60,16 +59,13 @@ impl UciClient {
         let handle = thread::spawn(move || {
             let best_move = {
                 let mut board = board.lock().unwrap();
-                let mut debug_mode = debug.load(Ordering::Relaxed);
                 let mut search_state_guard = search_state.lock().unwrap();
-                let best_move = board.find_best_move(
+                board.find_best_move(
                     search_depth,
                     &cancel_for_search,
-                    &mut debug_mode,
+                    true,
                     &mut search_state_guard,
-                );
-                debug.store(debug_mode, Ordering::Relaxed);
-                best_move
+                )
             };
 
             if infinite {
@@ -154,7 +150,6 @@ mod tests {
     #[test]
     fn should_search_until_stopped_on_go_infinite() {
         let mut uci_client = UciClient::new();
-        uci_client.run_debug(&["off"]);
         uci_client.run_position(&["fen", "7k/5Q2/6K1/8/8/8/8/8", "w", "-", "-", "0", "1"]);
 
         uci_client.run_go(&["infinite"]);
