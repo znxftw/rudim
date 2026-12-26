@@ -87,7 +87,10 @@ impl History {
     pub fn has_hash_appeared_twice(&self, board_hash: u64, starting_index: usize) -> bool {
         let mut count = 0;
 
-        for i in (starting_index..self.index).rev() {
+        for i in (starting_index..self.index.saturating_sub(1))
+            .rev()
+            .step_by(2)
+        {
             if self.entries[i].board_hash == board_hash {
                 count += 1;
             }
@@ -147,13 +150,25 @@ mod tests {
         let mut history = History::new();
         let hash = 0xDEADBEEF;
 
+        assert!(!history.has_hash_appeared_twice(hash, 0));
+
         history.save(Piece::None, Square::NoSquare, Castle::NONE, hash, 0);
+        assert!(!history.has_hash_appeared_twice(hash, 0));
+
         history.save(Piece::None, Square::NoSquare, Castle::NONE, 0x123, 0);
         history.save(Piece::None, Square::NoSquare, Castle::NONE, hash, 0);
+        history.save(Piece::None, Square::NoSquare, Castle::NONE, 0x456, 0);
 
         assert!(history.has_hash_appeared_twice(hash, 0));
         assert!(!history.has_hash_appeared_twice(0x123, 0));
         assert!(!history.has_hash_appeared_twice(hash, 1));
+
+        // Even if the same hash appears at odd plies back (opposite side to move), it is skipped.
+        let mut odd_history = History::new();
+        odd_history.save(Piece::None, Square::NoSquare, Castle::NONE, hash, 0);
+        odd_history.save(Piece::None, Square::NoSquare, Castle::NONE, 0x123, 0);
+        odd_history.save(Piece::None, Square::NoSquare, Castle::NONE, hash, 0);
+        assert!(!odd_history.has_hash_appeared_twice(hash, 0));
     }
 
     #[test]
