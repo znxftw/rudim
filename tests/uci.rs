@@ -115,3 +115,81 @@ fn unknown_commands_are_silently_ignored_in_cli_and_uci() {
         "expected one readyok line, got:\n{output}"
     );
 }
+
+#[test]
+fn go_returns_bestmove_0000_when_no_legal_move_exists() {
+    use std::io::{BufRead, BufReader};
+    use std::sync::mpsc;
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rudim"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("failed to spawn rudim");
+
+    let mut stdin = child.stdin.take().expect("failed to open stdin");
+    let stdout = child.stdout.take().expect("failed to open stdout");
+
+    let (tx, rx) = mpsc::channel();
+    let reader_handle = std::thread::spawn(move || {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines() {
+            let line = line.expect("failed to read line from stdout");
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+
+    // Stalemate position: Black to move, no legal moves.
+    stdin
+        .write_all(b"uci\nposition fen 7k/5Q2/6K1/8/8/8/8/8 b - - 0 1\ngo depth 1\n")
+        .expect("failed to write stalemate scenario");
+    stdin.flush().expect("failed to flush stdin");
+
+    let stalemate_bestmove = wait_for_bestmove(&rx, Duration::from_secs(10));
+    assert_eq!(stalemate_bestmove, "bestmove 0000");
+
+    // Checkmate position: Black to move, no legal moves.
+    stdin
+        .write_all(b"position fen 7k/6Q1/6K1/8/8/8/8/8 b - - 0 1\ngo depth 1\n")
+        .expect("failed to write checkmate scenario");
+    stdin.flush().expect("failed to flush stdin");
+
+    let checkmate_bestmove = wait_for_bestmove(&rx, Duration::from_secs(10));
+    assert_eq!(checkmate_bestmove, "bestmove 0000");
+
+    drop(stdin);
+    let _ = reader_handle.join();
+    let status = child.wait().expect("failed to wait for child");
+    assert!(status.success(), "rudim exited with status {status}");
+}
+
+fn wait_for_bestmove(rx: &std::sync::mpsc::Receiver<String>, timeout: Duration) -> String {
+    let deadline = Instant::now() + timeout;
+    let mut output = Vec::new();
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            panic!(
+                "timed out waiting for bestmove; received output:\n{}",
+                output.join("\n")
+            );
+        }
+        match rx.recv_timeout(remaining) {
+            Ok(line) => {
+                if line.starts_with("bestmove ") {
+                    return line;
+                }
+                output.push(line);
+            }
+            Err(err) => {
+                panic!(
+                    "stopped waiting for bestmove ({err}); received output:\n{}",
+                    output.join("\n")
+                );
+            }
+        }
+    }
+}
