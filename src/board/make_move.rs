@@ -248,7 +248,10 @@ impl BoardState {
             .index
             .saturating_sub(self.half_move_clock as usize);
         let mut matches = 0;
-        for i in (start..self.history.index).rev() {
+        for i in (start..self.history.index.saturating_sub(1))
+            .rev()
+            .step_by(2)
+        {
             if self.history.entries[i].board_hash == self.board_hash {
                 matches += 1;
 
@@ -699,5 +702,12 @@ mod tests {
 
         // If the search root is at index 1 (ply = 4), the first occurrence (index 1) is at the root, not after it.
         assert!(!board.is_draw_in_search(4));
+
+        // High half-move clock with fewer than 2 history entries should not underflow.
+        let mut board = BoardState::parse_fen("4k3/8/8/8/8/8/4K3/7R w - - 10 1");
+        assert!(!board.is_draw_in_search(0));
+        let rh2 = Move::new(Square::H1, Square::H2, MoveType::Quiet);
+        board.make_move(rh2);
+        assert!(!board.is_draw_in_search(1));
     }
 }
