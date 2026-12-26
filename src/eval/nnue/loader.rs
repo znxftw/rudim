@@ -11,8 +11,27 @@ pub struct Network {
     pub output_bias: i16,
 }
 
-static EMBEDDED_NETWORK: Network =
-    unsafe { std::mem::transmute(*include_bytes!("../../../resources/nnue.bin")) };
+const EMBEDDED_NETWORK_BYTES: &[u8; std::mem::size_of::<Network>()] =
+    include_bytes!("../../../resources/nnue.bin");
+
+// Ensure embedded output weights stay within [-128, 128] so that
+// val.clamp(0, 255) * weight fits in signed i16 (255 * 128 = 32640 <= 32767)
+// for the AVX2 mullo_epi16 + madd_epi16 SCReLU path.
+const _: () = {
+    let base = std::mem::offset_of!(Network, output_weights);
+    let mut i = 0;
+    while i < ACC_SIZE * 2 {
+        let off = base + i * 2;
+        let w = i16::from_le_bytes([EMBEDDED_NETWORK_BYTES[off], EMBEDDED_NETWORK_BYTES[off + 1]]);
+        assert!(
+            w >= -128 && w <= 128,
+            "nnue.bin output_weights must be in [-128, 128] for i16 SCReLU"
+        );
+        i += 1;
+    }
+};
+
+static EMBEDDED_NETWORK: Network = unsafe { std::mem::transmute(*EMBEDDED_NETWORK_BYTES) };
 
 impl Network {
     pub fn get_embedded() -> &'static Self {
