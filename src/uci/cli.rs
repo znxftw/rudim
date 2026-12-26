@@ -103,8 +103,6 @@ pub fn run() {
 
         if let Some(cli_command) = commands.get(command) {
             cli_command.run(parameters);
-        } else {
-            write_line(&format!("Unknown command {command}"));
         }
 
         let _ = io::stdout().flush();

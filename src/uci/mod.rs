@@ -66,8 +66,10 @@ impl UciClient {
         let stdin = std::io::stdin();
         loop {
             let mut line = String::new();
-            if stdin.read_line(&mut line).is_err() {
-                continue;
+            match stdin.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(_) => continue,
             }
 
             let line = line.trim();
@@ -84,6 +86,7 @@ impl UciClient {
             }
 
             match command {
+                "uci" => self.write_id(),
                 "isready" => self.run_isready(parameters),
                 "position" => self.run_position(parameters),
                 "go" => self.run_go(parameters),
@@ -91,7 +94,7 @@ impl UciClient {
                 "ucinewgame" => self.run_ucinewgame(parameters),
                 "debug" => self.run_debug(parameters),
                 "setoption" => self.run_setoption(parameters),
-                _ => cli::write_line(&format!("Unknown command {command}")),
+                _ => {}
             }
         }
     }
