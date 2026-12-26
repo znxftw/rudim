@@ -5,8 +5,25 @@ pub mod time_management;
 use crate::board::state::BoardState;
 use crate::common::helpers::STARTING_FEN;
 use crate::common::moves::Move;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
+use std::thread::Thread;
+
+pub(crate) struct SearchHandle {
+    pub cancel: Arc<AtomicBool>,
+    thread: Thread,
+}
+
+impl SearchHandle {
+    pub(crate) fn new(cancel: Arc<AtomicBool>, thread: Thread) -> Self {
+        Self { cancel, thread }
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancel.store(true, Ordering::Release);
+        self.thread.unpark();
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SearchState {
@@ -27,7 +44,7 @@ pub fn run(_parameters: &[&str]) {
 pub(crate) struct UciClient {
     pub board: Arc<Mutex<BoardState>>,
     pub debug_mode: Arc<AtomicBool>,
-    pub current_search: Option<Arc<AtomicBool>>,
+    pub current_search: Option<SearchHandle>,
     pub search_state: Arc<Mutex<crate::search::search_state::SearchState>>,
     pub is_ready: bool,
 }
