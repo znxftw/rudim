@@ -7,7 +7,7 @@ use crate::eval::evaluate;
 use crate::search::move_picker::MovePicker;
 use crate::search::pv_table::PvTable;
 use crate::search::search_state::SearchState;
-use crate::search::{lmr, nmp, quiescence};
+use crate::search::{lmr, nmp, params, quiescence};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[allow(clippy::too_many_arguments)]
@@ -100,8 +100,7 @@ fn search_internal(
 
     if has_static_eval {
         static_eval = evaluate(board_state);
-        // TODO: tune
-        let margin = 150 * depth as i16;
+        let margin = params::rfp_margin() * depth as i16;
         if static_eval.saturating_sub(margin) >= beta {
             return static_eval;
         }
@@ -195,19 +194,18 @@ fn search_internal(
             && has_static_eval
             && depth < 3
             && !is_tactical
-            // TODO: tune
-            && static_eval.saturating_add(150 * depth as i16) <= alpha
+            && static_eval.saturating_add(params::fp_margin() * depth as i16) <= alpha
         {
             board_state.unmake_move(move_obj);
             continue;
         }
 
         // PRUNE: Late Move Pruning
-        // TODO: tune base and depth limit
+        // TODO: tune depth limit
         if has_static_eval
             && depth < 4
             && !is_tactical
-            && number_of_legal_moves >= 3 + (depth as usize * depth as usize)
+            && number_of_legal_moves >= params::lmp_base() + (depth as usize * depth as usize)
         {
             board_state.unmake_move(move_obj);
             continue;

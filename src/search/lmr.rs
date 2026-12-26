@@ -1,3 +1,5 @@
+use crate::search::params;
+
 #[inline(always)]
 pub fn needs_reduction(
     depth: u8,
@@ -12,7 +14,6 @@ pub fn needs_reduction(
 pub fn get_reduction(depth: u8, number_of_legal_moves: usize) -> u8 {
     let d = depth as f64;
     let m = number_of_legal_moves as f64;
-    // TODO: tune
-    let red = 0.5 + (d.ln() * m.ln() / 1.95);
+    let red = params::lmr_base() + (d.ln() * m.ln() / params::lmr_div());
     (red.round() as u8).min(depth - 1)
 }

@@ -105,6 +105,9 @@ impl UciClient {
         cli::write_line("option name Hash type spin default 64 min 1 max 2048");
         cli::write_line("option name Clear Hash type button");
         cli::write_line("option name Threads type spin default 1 min 1 max 1");
+        for param in crate::search::params::ALL_PARAMS {
+            cli::write_line(&param.uci_option_line());
+        }
         cli::write_line("uciok");
     }
 }
