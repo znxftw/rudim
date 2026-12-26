@@ -2,7 +2,8 @@ use crate::common::constants;
 use crate::common::moves::Move;
 use crate::common::side::Side;
 use crate::uci::{
-    SEARCH_STATE, UciClient, get_parameter, has_flag, output_best_move, time_management,
+    SEARCH_STATE, SearchHandle, UciClient, get_parameter, has_flag, output_best_move,
+    time_management,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,12 +12,11 @@ use std::time::Duration;
 
 impl UciClient {
     pub(crate) fn run_go(&mut self, parameters: &[&str]) {
-        if let Some(cancel) = &self.current_search {
-            cancel.store(true, Ordering::Relaxed);
+        if let Some(search) = &self.current_search {
+            search.cancel();
         }
 
         let cancel_token = Arc::new(AtomicBool::new(false));
-        self.current_search = Some(Arc::clone(&cancel_token));
 
         {
             let mut state = SEARCH_STATE.lock().unwrap();
@@ -40,19 +40,8 @@ impl UciClient {
             }
         };
 
-        let allotted_time = if movetime == -1 {
-            if clock == -1 {
-                -1
-            } else {
-                time_management::calculate_move_time(clock, increment)
-            }
-        } else {
-            movetime
-        };
-
-        if infinite {
-            return;
-        }
+        let (allotted_time, search_depth) =
+            resolve_search_limits(infinite, movetime, clock, increment, depth);
 
         let board = Arc::clone(&self.board);
         let debug = Arc::clone(&self.debug_mode);
@@ -68,23 +57,26 @@ impl UciClient {
             });
         }
 
-        let search_depth = if allotted_time == -1 {
-            depth
-        } else {
-            constants::MAX_SEARCH_DEPTH
-        };
+        let handle = thread::spawn(move || {
+            let best_move = {
+                let mut board = board.lock().unwrap();
+                let mut debug_mode = debug.load(Ordering::Relaxed);
+                let mut search_state_guard = search_state.lock().unwrap();
+                let best_move = board.find_best_move(
+                    search_depth,
+                    &cancel_for_search,
+                    &mut debug_mode,
+                    &mut search_state_guard,
+                );
+                debug.store(debug_mode, Ordering::Relaxed);
+                best_move
+            };
 
-        thread::spawn(move || {
-            let mut board = board.lock().unwrap();
-            let mut debug_mode = debug.load(Ordering::Relaxed);
-            let mut search_state_guard = search_state.lock().unwrap();
-            let best_move = board.find_best_move(
-                search_depth,
-                &cancel_for_search,
-                &mut debug_mode,
-                &mut search_state_guard,
-            );
-            debug.store(debug_mode, Ordering::Relaxed);
+            if infinite {
+                while !cancel_for_search.load(Ordering::Acquire) {
+                    thread::park();
+                }
+            }
 
             {
                 let mut state = SEARCH_STATE.lock().unwrap();
@@ -93,5 +85,106 @@ impl UciClient {
 
             output_best_move(best_move);
         });
+
+        self.current_search = Some(SearchHandle::new(cancel_token, handle.thread().clone()));
+    }
+}
+
+fn resolve_search_limits(
+    infinite: bool,
+    movetime: i32,
+    clock: i32,
+    increment: i32,
+    depth: u8,
+) -> (i32, u8) {
+    let allotted_time = if infinite {
+        -1
+    } else if movetime == -1 {
+        if clock == -1 {
+            -1
+        } else {
+            time_management::calculate_move_time(clock, increment)
+        }
+    } else {
+        movetime
+    };
+
+    let search_depth = if infinite || allotted_time != -1 {
+        constants::MAX_SEARCH_DEPTH
+    } else {
+        depth
+    };
+
+    (allotted_time, search_depth)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::square::Square;
+
+    #[test]
+    fn resolve_limits_for_infinite_ignores_time_and_uses_max_depth() {
+        assert_eq!(
+            resolve_search_limits(true, -1, -1, -1, 8),
+            (-1, constants::MAX_SEARCH_DEPTH)
+        );
+        assert_eq!(
+            resolve_search_limits(true, 1000, 60000, 1000, 4),
+            (-1, constants::MAX_SEARCH_DEPTH)
+        );
+    }
+
+    #[test]
+    fn resolve_limits_for_non_infinite_modes() {
+        assert_eq!(resolve_search_limits(false, -1, -1, -1, 6), (-1, 6));
+        assert_eq!(
+            resolve_search_limits(false, 500, -1, -1, 6),
+            (500, constants::MAX_SEARCH_DEPTH)
+        );
+        assert_eq!(
+            resolve_search_limits(false, -1, 60000, 1000, 6),
+            (
+                time_management::calculate_move_time(60000, 1000),
+                constants::MAX_SEARCH_DEPTH
+            )
+        );
+    }
+
+    #[test]
+    fn should_search_until_stopped_on_go_infinite() {
+        let mut uci_client = UciClient::new();
+        uci_client.run_debug(&["off"]);
+        uci_client.run_position(&["fen", "7k/5Q2/6K1/8/8/8/8/8", "w", "-", "-", "0", "1"]);
+
+        uci_client.run_go(&["infinite"]);
+        let cancel = Arc::clone(&uci_client.current_search.as_ref().unwrap().cancel);
+        assert!(!cancel.load(Ordering::Relaxed));
+
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!(SEARCH_STATE.lock().unwrap().best_move, Move::NO_MOVE);
+
+        uci_client.run_stop(&[]);
+        assert!(cancel.load(Ordering::Relaxed));
+
+        let mut completed = false;
+        for _ in 0..500 {
+            if SEARCH_STATE.lock().unwrap().best_move != Move::NO_MOVE {
+                completed = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        assert!(completed, "infinite search did not terminate after stop");
+        let best_move = SEARCH_STATE.lock().unwrap().best_move;
+        assert_eq!(best_move.source(), Square::F7);
+        assert!(
+            matches!(
+                best_move.target(),
+                Square::E8 | Square::F8 | Square::G7 | Square::H7
+            ),
+            "expected a mate-in-1 move, got {best_move:?}"
+        );
     }
 }
