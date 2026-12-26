@@ -56,6 +56,10 @@ fn uci_sent_twice_resends_identification_and_exits_on_eof() {
         .lines()
         .filter(|l| l.starts_with("option name Hash "))
         .count();
+    let clear_hash_option_count = output
+        .lines()
+        .filter(|l| *l == "option name Clear Hash type button")
+        .count();
     let threads_option_count = output
         .lines()
         .filter(|l| l.starts_with("option name Threads "))
@@ -73,6 +77,10 @@ fn uci_sent_twice_resends_identification_and_exits_on_eof() {
     assert_eq!(
         hash_option_count, 2,
         "expected two Hash option lines, got:\n{output}"
+    );
+    assert_eq!(
+        clear_hash_option_count, 2,
+        "expected two Clear Hash option lines, got:\n{output}"
     );
     assert_eq!(
         threads_option_count, 2,

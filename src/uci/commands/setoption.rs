@@ -32,6 +32,11 @@ impl UciClient {
                 state.tt.resize(mb_size);
             }
             // else, as per UCI specs, we should just ignore it (e.g. attempt to resize mid-search)
+        } else if name.eq_ignore_ascii_case("Clear Hash") {
+            if let Ok(mut state) = self.search_state.try_lock() {
+                state.tt.clear();
+            }
+            // else, as per UCI specs, ignore mid-search clears
         } else if name.eq_ignore_ascii_case("Threads")
             && let Ok(threads) = value.parse::<i32>()
             && threads != 1
@@ -86,5 +91,53 @@ mod tests {
             uci_client.search_state.lock().unwrap().tt.capacity(),
             initial_capacity
         );
+    }
+
+    #[test]
+    fn should_clear_transposition_table() {
+        use crate::common::move_type::MoveType;
+        use crate::common::moves::Move;
+        use crate::common::square::Square;
+        use crate::common::tt::TranspositionEntryType;
+
+        let mut uci_client = UciClient::new();
+        let hash = 0xDEAD_BEEF_CAFE_BABEu64;
+        let best_move = Move::new(Square::E2, Square::E4, MoveType::Quiet);
+
+        {
+            let mut state = uci_client.search_state.lock().unwrap();
+            state
+                .tt
+                .submit_entry(hash, 42, 5, best_move, TranspositionEntryType::Exact);
+            let (found, score, mv) = state.tt.get_entry(hash, -1000, 1000, 5, 0);
+            assert!(found);
+            assert_eq!(score, 42);
+            assert_eq!(mv, Some(best_move));
+        }
+
+        uci_client.run_setoption(&["name", "Clear", "Hash"]);
+
+        {
+            let state = uci_client.search_state.lock().unwrap();
+            let (found, _, mv) = state.tt.get_entry(hash, -1000, 1000, 1, 0);
+            assert!(!found);
+            assert_eq!(mv, None);
+        }
+
+        // Case-insensitive handling
+        uci_client.search_state.lock().unwrap().tt.submit_entry(
+            hash,
+            99,
+            5,
+            best_move,
+            TranspositionEntryType::Exact,
+        );
+
+        uci_client.run_setoption(&["name", "clear", "hash"]);
+
+        let state = uci_client.search_state.lock().unwrap();
+        let (found, _, mv) = state.tt.get_entry(hash, -1000, 1000, 1, 0);
+        assert!(!found);
+        assert_eq!(mv, None);
     }
 }
