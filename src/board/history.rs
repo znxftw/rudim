@@ -1,7 +1,7 @@
 use crate::common::castle::Castle;
 use crate::common::piece::Piece;
 use crate::common::square::Square;
-use crate::eval::nnue::accumulator::Accumulators;
+use crate::eval::nnue::accumulator::{AccumulatorDelta, Accumulators};
 
 pub const HISTORY_SIZE: usize = 4096;
 
@@ -30,6 +30,7 @@ impl Default for BoardHistory {
 pub struct History {
     pub entries: Box<[BoardHistory]>,
     pub accumulators: Box<[Accumulators]>,
+    pub accumulator_deltas: Box<[AccumulatorDelta]>,
     pub index: usize,
 }
 
@@ -38,6 +39,7 @@ impl History {
         Self {
             entries: vec![BoardHistory::default(); HISTORY_SIZE].into_boxed_slice(),
             accumulators: vec![Accumulators::default(); HISTORY_SIZE].into_boxed_slice(),
+            accumulator_deltas: vec![AccumulatorDelta::default(); HISTORY_SIZE].into_boxed_slice(),
             index: 0,
         }
     }
@@ -77,6 +79,7 @@ impl History {
     pub fn clear(&mut self) {
         for i in 0..self.index {
             self.entries[i] = BoardHistory::default();
+            self.accumulator_deltas[i] = AccumulatorDelta::default();
         }
         self.index = 0;
     }

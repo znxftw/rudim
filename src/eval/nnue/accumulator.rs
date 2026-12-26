@@ -13,6 +13,42 @@ pub struct Accumulators {
     pub black: Accumulator,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct AccumulatorDelta {
+    pub adds_w: [u16; 2],
+    pub dels_w: [u16; 2],
+    pub adds_b: [u16; 2],
+    pub dels_b: [u16; 2],
+    pub num_adds: u8,
+    pub num_dels: u8,
+    pub computed: bool,
+}
+
+impl AccumulatorDelta {
+    #[inline(always)]
+    pub fn reset(&mut self) {
+        self.num_adds = 0;
+        self.num_dels = 0;
+        self.computed = false;
+    }
+
+    #[inline(always)]
+    pub fn push_add(&mut self, w_idx: u16, b_idx: u16) {
+        let idx = self.num_adds as usize;
+        self.adds_w[idx] = w_idx;
+        self.adds_b[idx] = b_idx;
+        self.num_adds += 1;
+    }
+
+    #[inline(always)]
+    pub fn push_del(&mut self, w_idx: u16, b_idx: u16) {
+        let idx = self.num_dels as usize;
+        self.dels_w[idx] = w_idx;
+        self.dels_b[idx] = b_idx;
+        self.num_dels += 1;
+    }
+}
+
 impl Accumulator {
     pub fn new() -> Self {
         Self {
@@ -26,11 +62,25 @@ impl Accumulator {
     }
 
     #[inline(always)]
+    pub fn copy_from(&mut self, prev: &Accumulator) {
+        self.state.copy_from_slice(&prev.state);
+    }
+
+    #[inline(always)]
     pub fn add_feature(&mut self, feature_idx: usize, network: &Network) {
         let start = feature_idx * ACC_SIZE;
         let weights = &network.transformer_weights[start..start + ACC_SIZE];
         for (i, item) in weights.iter().enumerate().take(ACC_SIZE) {
             self.state[i] += *item;
+        }
+    }
+
+    #[inline(always)]
+    pub fn add_feature_from(&mut self, prev: &Accumulator, feature_idx: usize, network: &Network) {
+        let start = feature_idx * ACC_SIZE;
+        let weights = &network.transformer_weights[start..start + ACC_SIZE];
+        for (i, item) in weights.iter().enumerate().take(ACC_SIZE) {
+            self.state[i] = prev.state[i] + *item;
         }
     }
 
@@ -44,19 +94,26 @@ impl Accumulator {
     }
 
     #[inline(always)]
-    pub fn add_1_sub_1(&mut self, add_idx: usize, remove_idx: usize, network: &Network) {
+    pub fn add_1_sub_1(
+        &mut self,
+        prev: &Accumulator,
+        add_idx: usize,
+        remove_idx: usize,
+        network: &Network,
+    ) {
         let add_start = add_idx * ACC_SIZE;
         let remove_start = remove_idx * ACC_SIZE;
         let add_weights = &network.transformer_weights[add_start..add_start + ACC_SIZE];
         let remove_weights = &network.transformer_weights[remove_start..remove_start + ACC_SIZE];
         for i in 0..ACC_SIZE {
-            self.state[i] += add_weights[i] - remove_weights[i];
+            self.state[i] = prev.state[i] + add_weights[i] - remove_weights[i];
         }
     }
 
     #[inline(always)]
     pub fn add_1_sub_2(
         &mut self,
+        prev: &Accumulator,
         add_idx: usize,
         remove_idx1: usize,
         remove_idx2: usize,
@@ -69,13 +126,15 @@ impl Accumulator {
         let remove1_weights = &network.transformer_weights[remove1_start..remove1_start + ACC_SIZE];
         let remove2_weights = &network.transformer_weights[remove2_start..remove2_start + ACC_SIZE];
         for i in 0..ACC_SIZE {
-            self.state[i] += add_weights[i] - remove1_weights[i] - remove2_weights[i];
+            self.state[i] =
+                prev.state[i] + add_weights[i] - remove1_weights[i] - remove2_weights[i];
         }
     }
 
     #[inline(always)]
     pub fn add_2_sub_2(
         &mut self,
+        prev: &Accumulator,
         add_idx1: usize,
         add_idx2: usize,
         remove_idx1: usize,
@@ -91,7 +150,7 @@ impl Accumulator {
         let r1 = &network.transformer_weights[remove1_start..remove1_start + ACC_SIZE];
         let r2 = &network.transformer_weights[remove2_start..remove2_start + ACC_SIZE];
         for i in 0..ACC_SIZE {
-            self.state[i] += a1[i] + a2[i] - r1[i] - r2[i];
+            self.state[i] = prev.state[i] + a1[i] + a2[i] - r1[i] - r2[i];
         }
     }
 }
@@ -150,10 +209,9 @@ mod tests {
     }
 
     #[test]
-    fn test_accumulator_add_2_sub_2() {
+    fn test_accumulator_fused_updates() {
         let mut network = Network::new_boxed();
-        network.transformer_biases.fill(100);
-        // Fill some weight rows with arbitrary numbers
+        network.transformer_biases.fill(42);
         for i in 0..ACC_SIZE {
             network.transformer_weights[ACC_SIZE + i] = 5;
             network.transformer_weights[2 * ACC_SIZE + i] = 12;
@@ -161,17 +219,41 @@ mod tests {
             network.transformer_weights[4 * ACC_SIZE + i] = 8;
         }
 
-        let mut acc_expected = Accumulator::new();
-        acc_expected.init_with_biases(&network);
-        acc_expected.add_feature(1, &network);
-        acc_expected.add_feature(2, &network);
-        acc_expected.remove_feature(3, &network);
-        acc_expected.remove_feature(4, &network);
+        let mut base = Accumulator::new();
+        base.init_with_biases(&network);
 
-        let mut acc_actual = Accumulator::new();
-        acc_actual.init_with_biases(&network);
-        acc_actual.add_2_sub_2(1, 2, 3, 4, &network);
+        let mut copied = Accumulator::new();
+        copied.copy_from(&base);
+        assert_eq!(copied.state, base.state);
 
-        assert_eq!(acc_expected.state, acc_actual.state);
+        let mut exp_add1 = base;
+        exp_add1.add_feature(1, &network);
+        let mut act_add1 = Accumulator::new();
+        act_add1.add_feature_from(&base, 1, &network);
+        assert_eq!(act_add1.state, exp_add1.state);
+
+        let mut exp_1_1 = base;
+        exp_1_1.add_feature(1, &network);
+        exp_1_1.remove_feature(3, &network);
+        let mut act_1_1 = Accumulator::new();
+        act_1_1.add_1_sub_1(&base, 1, 3, &network);
+        assert_eq!(act_1_1.state, exp_1_1.state);
+
+        let mut exp_1_2 = base;
+        exp_1_2.add_feature(1, &network);
+        exp_1_2.remove_feature(3, &network);
+        exp_1_2.remove_feature(4, &network);
+        let mut act_1_2 = Accumulator::new();
+        act_1_2.add_1_sub_2(&base, 1, 3, 4, &network);
+        assert_eq!(act_1_2.state, exp_1_2.state);
+
+        let mut exp_2_2 = base;
+        exp_2_2.add_feature(1, &network);
+        exp_2_2.add_feature(2, &network);
+        exp_2_2.remove_feature(3, &network);
+        exp_2_2.remove_feature(4, &network);
+        let mut act_2_2 = Accumulator::new();
+        act_2_2.add_2_sub_2(&base, 1, 2, 3, 4, &network);
+        assert_eq!(act_2_2.state, exp_2_2.state);
     }
 }

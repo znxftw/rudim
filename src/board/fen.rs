@@ -22,6 +22,7 @@ impl BoardState {
             parse_move_count(&mut board, sections[5]);
         }
         board.board_hash = zobrist::get_board_hash(&board);
+        board.history.accumulator_deltas[0].computed = false;
 
         board
     }
@@ -40,9 +41,8 @@ fn parse_pieces(board: &mut BoardState, fen: &str) {
                     Square::from(index),
                     symbol_to_side(symbol),
                     symbol_to_piece(symbol),
-                    true,
+                    false,
                 );
-                board.flush_pending_updates(board.history.index);
                 index += 1;
             } else if let Some(skip) = symbol.to_digit(10) {
                 index += skip as usize;
