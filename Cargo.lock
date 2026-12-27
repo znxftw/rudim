@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "rudim"
-version = "3.0.5"
+version = "3.0.6"
 dependencies = [
  "bullet_lib",
  "bulletformat",
