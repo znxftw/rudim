@@ -1,4 +1,4 @@
-.PHONY: all clean coverage coverage-open coverage-release coverage-release-open mutants quality install-deps setup-hooks
+.PHONY: all clean coverage coverage-open coverage-release coverage-release-open quality install-deps setup-hooks
 
 # Detect operating system to handle executable suffixes correctly (.exe on Windows)
 ifeq ($(OS),Windows_NT)
@@ -25,7 +25,6 @@ clean:
 install-deps: setup-hooks
 	rustup component add clippy rustfmt llvm-tools-preview
 	cargo install cargo-llvm-cov
-	cargo install cargo-mutants
 
 setup-hooks:
 	git config --local core.hooksPath .githooks
@@ -46,9 +45,6 @@ coverage-release:
 
 coverage-release-open:
 	cargo llvm-cov --lib --release --open
-
-mutants:
-	cargo mutants -- --lib
 
 quality:
 	cargo fmt --check

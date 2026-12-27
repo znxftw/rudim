@@ -27,9 +27,5 @@ venv/
 *.rtbz
 checksum.md5
 
-
-# cargo-mutants
-*mutants.out*
-
 # Benchmark stats output
 stats_*.txt
