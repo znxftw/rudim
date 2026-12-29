@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+
+# Git prepare-commit-msg hook for rudim
+# Runs release bench on new commits and appends `Bench: <nodes>`
+# to the commit message so OpenBench can autofill it.
+# Bypass for a single commit with: git commit --no-verify
+
+set -e
+
+MSG_FILE="$1"
+COMMIT_SOURCE="$2"
+
+# Skip merges, squashes, amends, or commits that already specify a Bench line.
+if [[ "$COMMIT_SOURCE" == "merge" || "$COMMIT_SOURCE" == "squash" || "$COMMIT_SOURCE" == "commit" ]]; then
+    exit 0
+fi
+if grep -qiE '\bbench[: ]+[0-9]+' "$MSG_FILE"; then
+    exit 0
+fi
+
+echo "==> Running release bench..."
+OUTPUT=$(cargo run --release --quiet -- bench)
+NODES=$(echo "$OUTPUT" | awk '{print $1}')
+
+if [[ "$NODES" =~ ^[0-9]+$ ]]; then
+    printf '\nBench: %s\n' "$NODES" >> "$MSG_FILE"
+    echo "==> Appended: Bench: $NODES"
+else
+    echo "==> Warning: unexpected bench output: $OUTPUT" >&2
+fi

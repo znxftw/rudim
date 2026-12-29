@@ -29,7 +29,7 @@ install-deps: setup-hooks
 setup-hooks:
 	git config --local core.hooksPath .githooks
 ifneq ($(OS),Windows_NT)
-	chmod +x .githooks/pre-push
+	chmod +x .githooks/pre-push .githooks/prepare-commit-msg
 endif
 
 
