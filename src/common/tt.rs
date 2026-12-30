@@ -73,6 +73,22 @@ impl TranspositionTable {
         self.buckets.fill(TTBucket::default());
     }
 
+
+    pub fn hashfull(&self) -> usize {
+        let sample_buckets = self.buckets.len().min(1000);
+        if sample_buckets == 0 {
+            return 0;
+        }
+
+        let mut occupied = 0;
+        for bucket in &self.buckets[..sample_buckets] {
+            occupied += bucket.depth_replaced.is_some() as usize;
+            occupied += bucket.always_replaced.is_some() as usize;
+        }
+
+        (occupied * 1000) / (sample_buckets * 2)
+    }
+
     pub fn get_entry(
         &self,
         hash: u64,
@@ -234,5 +250,28 @@ mod tests {
 
         tt.resize(128);
         assert_eq!(tt.capacity, 4194304);
+    }
+
+    #[test]
+    fn test_tt_hashfull() {
+        let mut tt = TranspositionTable::new(1024);
+        assert_eq!(tt.hashfull(), 0);
+
+        let mv = Move::new(Square::E2, Square::E4, MoveType::Quiet);
+        for i in 0..500u64 {
+            tt.submit_entry(i, 10, 5, mv, TranspositionEntryType::Exact);
+        }
+        // 500 single-slot entries across 1000 sampled buckets (2000 slots) => 250 permille
+        assert_eq!(tt.hashfull(), 250);
+
+        // Fill both slots of all 1000 sampled buckets
+        for i in 0..1000u64 {
+            tt.submit_entry(i, 10, 5, mv, TranspositionEntryType::Exact);
+            tt.submit_entry(i, 20, 3, mv, TranspositionEntryType::Exact);
+        }
+        assert_eq!(tt.hashfull(), 1000);
+
+        tt.clear();
+        assert_eq!(tt.hashfull(), 0);
     }
 }

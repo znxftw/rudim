@@ -96,13 +96,14 @@ pub fn search(
         if emit_info {
             let score_str = format_score(search_state.score);
             println!(
-                "info depth {} seldepth {} score {} nodes {} time {} nps {} pv {}",
+                "info depth {} seldepth {} score {} nodes {} time {} nps {} hashfull {} pv {}",
                 current_depth,
                 search_state.seldepth,
                 score_str,
                 search_state.nodes,
                 time_ms,
                 nps,
+                search_state.tt.hashfull(),
                 pv_string
             );
         }
