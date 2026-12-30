@@ -1,6 +1,7 @@
-pub fn calculate_move_time(clock: i32, increment: i32, move_overhead: i32) -> i32 {
+pub fn calculate_move_time(clock: i32, increment: i32, move_overhead: i32, movestogo: i32) -> i32 {
     let max_time = clock.saturating_sub(move_overhead);
-    let move_time = max_time / 20 + increment / 2;
+    let divisor = if movestogo > 0 { movestogo } else { 20 };
+    let move_time = max_time / divisor + increment / 2;
     move_time.min(max_time).max(1)
 }
 
@@ -18,8 +19,12 @@ mod tests {
         let mut remaining_time = starting_time;
 
         for _move_number in 1..=max_moves {
-            let move_time =
-                calculate_move_time(remaining_time, increment, constants::BUFFER_TIME as i32);
+            let move_time = calculate_move_time(
+                remaining_time,
+                increment,
+                constants::BUFFER_TIME as i32,
+                -1,
+            );
             assert!(
                 move_time >= 1,
                 "Allocated time {move_time}ms is less than minimum 1ms"
@@ -58,10 +63,46 @@ mod tests {
 
     #[test]
     fn respects_custom_move_overhead() {
-        assert_eq!(calculate_move_time(1000, 0, 50), 47);
-        assert_eq!(calculate_move_time(1000, 0, 500), 25);
-        assert_eq!(calculate_move_time(1000, 2000, 100), 900);
-        assert_eq!(calculate_move_time(1000, 2000, 0), 1000);
-        assert_eq!(calculate_move_time(100, 2000, 500), 1);
+        assert_eq!(calculate_move_time(1000, 0, 50, -1), 47);
+        assert_eq!(calculate_move_time(1000, 0, 500, -1), 25);
+        assert_eq!(calculate_move_time(1000, 2000, 100, -1), 900);
+        assert_eq!(calculate_move_time(1000, 2000, 0, -1), 1000);
+        assert_eq!(calculate_move_time(100, 2000, 500, -1), 1);
+    }
+
+    #[test]
+    fn respects_movestogo() {
+        assert_eq!(calculate_move_time(1000, 0, 50, 10), 95);
+        assert_eq!(calculate_move_time(1000, 0, 50, 1), 950);
+        assert_eq!(calculate_move_time(1000, 200, 50, 10), 195);
+        assert_eq!(calculate_move_time(1000, 2000, 50, 1), 950);
+        assert_eq!(calculate_move_time(100, 0, 500, 1), 1);
+        // Invalid (<= 0) movestogo falls back to default divisor of 20.
+        assert_eq!(calculate_move_time(1000, 0, 50, 0), 47);
+        assert_eq!(calculate_move_time(1000, 0, 50, -5), 47);
+    }
+
+    #[test]
+    fn manages_cyclic_movestogo_without_exhausting() {
+        let position_parse_delay = 5;
+        let network_delay = 20;
+        let engine_cancel_delay = 1;
+        let mut remaining_time = 60000;
+
+        for moves_left in (1..=40).rev() {
+            let move_time = calculate_move_time(
+                remaining_time,
+                0,
+                constants::BUFFER_TIME as i32,
+                moves_left,
+            );
+            assert!(move_time >= 1);
+            remaining_time -=
+                move_time + position_parse_delay + network_delay + engine_cancel_delay;
+            assert!(
+                remaining_time > 0,
+                "Ran out of time with {moves_left} moves left. Remaining: {remaining_time}ms"
+            );
+        }
     }
 }

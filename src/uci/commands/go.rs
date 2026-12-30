@@ -28,6 +28,7 @@ impl UciClient {
         let binc = get_parameter("binc", parameters, -1);
         let wtime = get_parameter("wtime", parameters, -1);
         let btime = get_parameter("btime", parameters, -1);
+        let movestogo = get_parameter("movestogo", parameters, -1);
         let movetime = get_parameter("movetime", parameters, -1);
         let infinite = has_flag("infinite", parameters);
 
@@ -45,6 +46,7 @@ impl UciClient {
             movetime,
             clock,
             increment,
+            movestogo,
             depth,
             self.move_overhead,
         );
@@ -97,6 +99,7 @@ fn resolve_search_limits(
     movetime: i32,
     clock: i32,
     increment: i32,
+    movestogo: i32,
     depth: u8,
     move_overhead: i32,
 ) -> (i32, u8) {
@@ -106,7 +109,7 @@ fn resolve_search_limits(
         if clock == -1 {
             -1
         } else {
-            time_management::calculate_move_time(clock, increment, move_overhead)
+            time_management::calculate_move_time(clock, increment, move_overhead, movestogo)
         }
     } else {
         movetime
@@ -129,32 +132,43 @@ mod tests {
     #[test]
     fn resolve_limits_for_infinite_ignores_time_and_uses_max_depth() {
         assert_eq!(
-            resolve_search_limits(true, -1, -1, -1, 8, 50),
+            resolve_search_limits(true, -1, -1, -1, -1, 8, 50),
             (-1, constants::MAX_SEARCH_DEPTH)
         );
         assert_eq!(
-            resolve_search_limits(true, 1000, 60000, 1000, 4, 50),
+            resolve_search_limits(true, 1000, 60000, 1000, 10, 4, 50),
             (-1, constants::MAX_SEARCH_DEPTH)
         );
     }
 
     #[test]
     fn resolve_limits_for_non_infinite_modes() {
-        assert_eq!(resolve_search_limits(false, -1, -1, -1, 6, 50), (-1, 6));
         assert_eq!(
-            resolve_search_limits(false, 500, -1, -1, 6, 50),
+            resolve_search_limits(false, -1, -1, -1, -1, 6, 50),
+            (-1, 6)
+        );
+        assert_eq!(
+            resolve_search_limits(false, -1, -1, -1, 10, 6, 50),
+            (-1, 6)
+        );
+        assert_eq!(
+            resolve_search_limits(false, 500, -1, -1, 10, 6, 50),
             (500, constants::MAX_SEARCH_DEPTH)
         );
         assert_eq!(
-            resolve_search_limits(false, -1, 60000, 1000, 6, 50),
+            resolve_search_limits(false, -1, 60000, 1000, -1, 6, 50),
             (
-                time_management::calculate_move_time(60000, 1000, 50),
+                time_management::calculate_move_time(60000, 1000, 50, -1),
                 constants::MAX_SEARCH_DEPTH
             )
         );
         assert_eq!(
-            resolve_search_limits(false, -1, 1000, 2000, 6, 200),
+            resolve_search_limits(false, -1, 1000, 2000, -1, 6, 200),
             (800, constants::MAX_SEARCH_DEPTH)
+        );
+        assert_eq!(
+            resolve_search_limits(false, -1, 1000, 0, 10, 6, 50),
+            (95, constants::MAX_SEARCH_DEPTH)
         );
     }
 
