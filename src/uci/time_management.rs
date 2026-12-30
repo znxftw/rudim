@@ -19,12 +19,8 @@ mod tests {
         let mut remaining_time = starting_time;
 
         for _move_number in 1..=max_moves {
-            let move_time = calculate_move_time(
-                remaining_time,
-                increment,
-                constants::BUFFER_TIME as i32,
-                -1,
-            );
+            let move_time =
+                calculate_move_time(remaining_time, increment, constants::BUFFER_TIME as i32, -1);
             assert!(
                 move_time >= 1,
                 "Allocated time {move_time}ms is less than minimum 1ms"
@@ -90,12 +86,8 @@ mod tests {
         let mut remaining_time = 60000;
 
         for moves_left in (1..=40).rev() {
-            let move_time = calculate_move_time(
-                remaining_time,
-                0,
-                constants::BUFFER_TIME as i32,
-                moves_left,
-            );
+            let move_time =
+                calculate_move_time(remaining_time, 0, constants::BUFFER_TIME as i32, moves_left);
             assert!(move_time >= 1);
             remaining_time -=
                 move_time + position_parse_delay + network_delay + engine_cancel_delay;

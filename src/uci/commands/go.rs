@@ -1,6 +1,7 @@
 use crate::common::constants;
 use crate::common::moves::Move;
 use crate::common::side::Side;
+use crate::search::search_state::TimeLimits;
 use crate::uci::{
     SEARCH_STATE, SearchHandle, UciClient, get_parameter, has_flag, output_best_move,
     time_management,
@@ -8,7 +9,7 @@ use crate::uci::{
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 impl UciClient {
     pub(crate) fn run_go(&mut self, parameters: &[&str]) {
@@ -54,20 +55,16 @@ impl UciClient {
         let board = Arc::clone(&self.board);
         let cancel_for_search = Arc::clone(&cancel_token);
         let search_state = Arc::clone(&self.search_state);
-
-        if allotted_time != -1 {
-            let cancel_for_timer = Arc::clone(&cancel_token);
-            // TODO: learn move / closures / threads
-            thread::spawn(move || {
-                thread::sleep(Duration::from_millis(allotted_time as u64));
-                cancel_for_timer.store(true, Ordering::Relaxed);
-            });
-        }
+        let time_limits = (allotted_time != -1).then(|| {
+            let limit = Duration::from_millis(allotted_time as u64);
+            TimeLimits::new(Instant::now(), limit, limit)
+        });
 
         let handle = thread::spawn(move || {
             let best_move = {
                 let mut board = board.lock().unwrap();
                 let mut search_state_guard = search_state.lock().unwrap();
+                search_state_guard.time_limits = time_limits;
                 board.find_best_move(
                     search_depth,
                     &cancel_for_search,
@@ -143,14 +140,8 @@ mod tests {
 
     #[test]
     fn resolve_limits_for_non_infinite_modes() {
-        assert_eq!(
-            resolve_search_limits(false, -1, -1, -1, -1, 6, 50),
-            (-1, 6)
-        );
-        assert_eq!(
-            resolve_search_limits(false, -1, -1, -1, 10, 6, 50),
-            (-1, 6)
-        );
+        assert_eq!(resolve_search_limits(false, -1, -1, -1, -1, 6, 50), (-1, 6));
+        assert_eq!(resolve_search_limits(false, -1, -1, -1, 10, 6, 50), (-1, 6));
         assert_eq!(
             resolve_search_limits(false, 500, -1, -1, 10, 6, 50),
             (500, constants::MAX_SEARCH_DEPTH)

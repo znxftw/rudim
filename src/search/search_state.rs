@@ -3,6 +3,37 @@ use crate::common::move_list::MoveList;
 use crate::common::moves::Move;
 use crate::common::tt::TranspositionTable;
 use crate::eval::move_ordering::MoveOrdering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+const TIME_CHECK_MASK: i32 = 1023;
+
+#[derive(Debug, Clone, Copy)]
+pub struct TimeLimits {
+    pub start: Instant,
+    pub soft_limit: Duration,
+    pub hard_limit: Duration,
+}
+
+impl TimeLimits {
+    pub fn new(start: Instant, soft_limit: Duration, hard_limit: Duration) -> Self {
+        Self {
+            start,
+            soft_limit,
+            hard_limit,
+        }
+    }
+
+    #[inline]
+    pub fn soft_exceeded(&self) -> bool {
+        self.start.elapsed() >= self.soft_limit
+    }
+
+    #[inline]
+    pub fn hard_exceeded(&self) -> bool {
+        self.start.elapsed() >= self.hard_limit
+    }
+}
 
 pub struct SearchState {
     pub best_move: Move,
@@ -11,6 +42,8 @@ pub struct SearchState {
     pub seldepth: u8,
     pub move_ordering: MoveOrdering,
     pub tt: TranspositionTable,
+    pub time_limits: Option<TimeLimits>,
+    pub enforce_time_limit: bool,
 
     pub captures_stack: [MoveList; MAX_PLY],
     pub quiets_stack: [MoveList; MAX_PLY],
@@ -25,6 +58,8 @@ impl SearchState {
             seldepth: 0,
             move_ordering: MoveOrdering::new(),
             tt: TranspositionTable::new(TranspositionTable::DEFAULT_CAPACITY),
+            time_limits: None,
+            enforce_time_limit: false,
             captures_stack: [MoveList::new(); MAX_PLY],
             quiets_stack: [MoveList::new(); MAX_PLY],
         }
@@ -35,16 +70,90 @@ impl SearchState {
         self.score = 0;
         self.nodes = 0;
         self.seldepth = 0;
+        self.enforce_time_limit = false;
         self.reset_heuristics();
     }
 
     pub fn reset_heuristics(&mut self) {
         self.move_ordering.reset();
     }
+
+    #[inline(always)]
+    pub fn should_stop(&self, cancellation_token: &AtomicBool) -> bool {
+        if cancellation_token.load(Ordering::Relaxed) {
+            return true;
+        }
+
+        if self.enforce_time_limit
+            && (self.nodes & TIME_CHECK_MASK) == 0
+            && let Some(limits) = self.time_limits
+            && limits.hard_exceeded()
+        {
+            cancellation_token.store(true, Ordering::Relaxed);
+            return true;
+        }
+
+        false
+    }
+
+    #[inline]
+    pub fn soft_time_exceeded(&self) -> bool {
+        self.time_limits
+            .is_some_and(|limits| limits.soft_exceeded())
+    }
 }
 
 impl Default for SearchState {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_stop_latches_cancellation_when_hard_limit_exceeded() {
+        let mut state = SearchState::new();
+        let cancel = AtomicBool::new(false);
+        state.time_limits = Some(TimeLimits::new(
+            Instant::now(),
+            Duration::ZERO,
+            Duration::ZERO,
+        ));
+
+        // Disabled during depth 1.
+        assert!(!state.should_stop(&cancel));
+        assert!(!cancel.load(Ordering::Relaxed));
+
+        // Enabled after depth 1 on node check boundary.
+        state.enforce_time_limit = true;
+        state.nodes = 1;
+        assert!(!state.should_stop(&cancel));
+
+        state.nodes = TIME_CHECK_MASK + 1;
+        assert!(state.should_stop(&cancel));
+        assert!(cancel.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn soft_time_exceeded_respects_time_limits() {
+        let mut state = SearchState::new();
+        assert!(!state.soft_time_exceeded());
+
+        state.time_limits = Some(TimeLimits::new(
+            Instant::now(),
+            Duration::from_secs(60),
+            Duration::from_secs(60),
+        ));
+        assert!(!state.soft_time_exceeded());
+
+        state.time_limits = Some(TimeLimits::new(
+            Instant::now(),
+            Duration::ZERO,
+            Duration::from_secs(60),
+        ));
+        assert!(state.soft_time_exceeded());
     }
 }

@@ -42,7 +42,7 @@ fn search_internal(
     previous_move: Option<Move>,
     ctx: &mut SearchContext,
 ) -> i16 {
-    if ctx.cancellation_token.load(Ordering::Relaxed) {
+    if ctx.search_state.should_stop(ctx.cancellation_token) {
         return 0;
     }
 

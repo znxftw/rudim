@@ -25,6 +25,7 @@ pub fn search(
 
     for current_depth in 1..=depth {
         search_state.seldepth = 0;
+        search_state.enforce_time_limit = current_depth > 1;
         search_state.move_ordering.decay_history();
 
         // Aspiration Windows
@@ -107,7 +108,14 @@ pub fn search(
                 pv_string
             );
         }
+
+        if search_state.soft_time_exceeded() {
+            break;
+        }
     }
+
+    search_state.time_limits = None;
+    search_state.enforce_time_limit = false;
 }
 
 pub fn format_score(score: i16) -> String {
@@ -151,5 +159,27 @@ mod tests {
 
         search_state.reset_search();
         assert_eq!(search_state.seldepth, 0);
+    }
+
+    #[test]
+    fn test_completes_depth_one_and_clears_expired_time_limits() {
+        use crate::common::helpers::STARTING_FEN;
+        use crate::search::search_state::TimeLimits;
+        use std::time::Duration;
+
+        let mut board = BoardState::parse_fen(STARTING_FEN);
+        let cancel = AtomicBool::new(false);
+        let mut search_state = SearchState::new();
+        search_state.time_limits = Some(TimeLimits::new(
+            Instant::now(),
+            Duration::ZERO,
+            Duration::ZERO,
+        ));
+
+        search(&mut board, 8, &cancel, false, &mut search_state);
+
+        assert_ne!(search_state.best_move, Move::NO_MOVE);
+        assert!(search_state.time_limits.is_none());
+        assert!(!search_state.enforce_time_limit);
     }
 }

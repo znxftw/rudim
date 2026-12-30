@@ -13,7 +13,7 @@ pub fn search(
     cancellation_token: &AtomicBool,
     search_state: &mut SearchState,
 ) -> i16 {
-    if cancellation_token.load(Ordering::Relaxed) {
+    if search_state.should_stop(cancellation_token) {
         return 0;
     }
 
