@@ -44,6 +44,10 @@ impl UciClient {
             cli::write_line(&format!(
                 "info string Threads value {threads} is not supported; using 1"
             ));
+        } else if name.eq_ignore_ascii_case("Move Overhead")
+            && let Ok(overhead) = value.parse::<i32>()
+        {
+            self.move_overhead = overhead.clamp(0, 5000);
         }
     }
 }
@@ -139,5 +143,23 @@ mod tests {
         let (found, _, mv) = state.tt.get_entry(hash, -1000, 1000, 1, 0);
         assert!(!found);
         assert_eq!(mv, None);
+    }
+
+    #[test]
+    fn should_set_and_clamp_move_overhead() {
+        let mut uci_client = UciClient::new();
+        assert_eq!(uci_client.move_overhead, 50);
+
+        uci_client.run_setoption(&["name", "Move", "Overhead", "value", "120"]);
+        assert_eq!(uci_client.move_overhead, 120);
+
+        uci_client.run_setoption(&["name", "move", "overhead", "value", "-10"]);
+        assert_eq!(uci_client.move_overhead, 0);
+
+        uci_client.run_setoption(&["name", "Move", "Overhead", "value", "9999"]);
+        assert_eq!(uci_client.move_overhead, 5000);
+
+        uci_client.run_setoption(&["name", "Move", "Overhead", "value", "invalid"]);
+        assert_eq!(uci_client.move_overhead, 5000);
     }
 }

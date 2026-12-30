@@ -40,8 +40,14 @@ impl UciClient {
             }
         };
 
-        let (allotted_time, search_depth) =
-            resolve_search_limits(infinite, movetime, clock, increment, depth);
+        let (allotted_time, search_depth) = resolve_search_limits(
+            infinite,
+            movetime,
+            clock,
+            increment,
+            depth,
+            self.move_overhead,
+        );
 
         let board = Arc::clone(&self.board);
         let cancel_for_search = Arc::clone(&cancel_token);
@@ -92,6 +98,7 @@ fn resolve_search_limits(
     clock: i32,
     increment: i32,
     depth: u8,
+    move_overhead: i32,
 ) -> (i32, u8) {
     let allotted_time = if infinite {
         -1
@@ -99,7 +106,7 @@ fn resolve_search_limits(
         if clock == -1 {
             -1
         } else {
-            time_management::calculate_move_time(clock, increment)
+            time_management::calculate_move_time(clock, increment, move_overhead)
         }
     } else {
         movetime
@@ -122,28 +129,32 @@ mod tests {
     #[test]
     fn resolve_limits_for_infinite_ignores_time_and_uses_max_depth() {
         assert_eq!(
-            resolve_search_limits(true, -1, -1, -1, 8),
+            resolve_search_limits(true, -1, -1, -1, 8, 50),
             (-1, constants::MAX_SEARCH_DEPTH)
         );
         assert_eq!(
-            resolve_search_limits(true, 1000, 60000, 1000, 4),
+            resolve_search_limits(true, 1000, 60000, 1000, 4, 50),
             (-1, constants::MAX_SEARCH_DEPTH)
         );
     }
 
     #[test]
     fn resolve_limits_for_non_infinite_modes() {
-        assert_eq!(resolve_search_limits(false, -1, -1, -1, 6), (-1, 6));
+        assert_eq!(resolve_search_limits(false, -1, -1, -1, 6, 50), (-1, 6));
         assert_eq!(
-            resolve_search_limits(false, 500, -1, -1, 6),
+            resolve_search_limits(false, 500, -1, -1, 6, 50),
             (500, constants::MAX_SEARCH_DEPTH)
         );
         assert_eq!(
-            resolve_search_limits(false, -1, 60000, 1000, 6),
+            resolve_search_limits(false, -1, 60000, 1000, 6, 50),
             (
-                time_management::calculate_move_time(60000, 1000),
+                time_management::calculate_move_time(60000, 1000, 50),
                 constants::MAX_SEARCH_DEPTH
             )
+        );
+        assert_eq!(
+            resolve_search_limits(false, -1, 1000, 2000, 6, 200),
+            (800, constants::MAX_SEARCH_DEPTH)
         );
     }
 

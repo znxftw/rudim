@@ -73,7 +73,6 @@ impl TranspositionTable {
         self.buckets.fill(TTBucket::default());
     }
 
-
     pub fn hashfull(&self) -> usize {
         let sample_buckets = self.buckets.len().min(1000);
         if sample_buckets == 0 {

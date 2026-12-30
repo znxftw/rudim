@@ -64,6 +64,10 @@ fn uci_sent_twice_resends_identification_and_exits_on_eof() {
         .lines()
         .filter(|l| l.starts_with("option name Threads "))
         .count();
+    let move_overhead_option_count = output
+        .lines()
+        .filter(|l| l.starts_with("option name Move Overhead "))
+        .count();
 
     assert_eq!(uciok_count, 2, "expected two uciok lines, got:\n{output}");
     assert_eq!(
@@ -85,6 +89,10 @@ fn uci_sent_twice_resends_identification_and_exits_on_eof() {
     assert_eq!(
         threads_option_count, 2,
         "expected two Threads option lines, got:\n{output}"
+    );
+    assert_eq!(
+        move_overhead_option_count, 2,
+        "expected two Move Overhead option lines, got:\n{output}"
     );
     assert!(
         !output.contains("Unknown command"),

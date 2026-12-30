@@ -3,6 +3,7 @@ mod commands;
 pub mod time_management;
 
 use crate::board::state::BoardState;
+use crate::common::constants;
 use crate::common::helpers::STARTING_FEN;
 use crate::common::moves::Move;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,6 +47,7 @@ pub(crate) struct UciClient {
     pub debug_mode: Arc<AtomicBool>,
     pub current_search: Option<SearchHandle>,
     pub search_state: Arc<Mutex<crate::search::search_state::SearchState>>,
+    pub move_overhead: i32,
     pub is_ready: bool,
 }
 
@@ -56,6 +58,7 @@ impl UciClient {
             debug_mode: Arc::new(AtomicBool::new(false)),
             current_search: None,
             search_state: Arc::new(Mutex::new(crate::search::search_state::SearchState::new())),
+            move_overhead: constants::BUFFER_TIME as i32,
             is_ready: false,
         }
     }
@@ -105,6 +108,10 @@ impl UciClient {
         cli::write_line("option name Hash type spin default 64 min 1 max 2048");
         cli::write_line("option name Clear Hash type button");
         cli::write_line("option name Threads type spin default 1 min 1 max 1");
+        cli::write_line(&format!(
+            "option name Move Overhead type spin default {} min 0 max 5000",
+            constants::BUFFER_TIME
+        ));
         cli::write_line("uciok");
     }
 }

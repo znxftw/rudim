@@ -1,16 +1,13 @@
-use crate::common::constants;
-
-pub fn calculate_move_time(clock: i32, increment: i32) -> i32 {
-    let move_time = clock / 20 + increment / 2;
-    std::cmp::max(
-        10,
-        std::cmp::min(move_time, clock - constants::BUFFER_TIME as i32),
-    )
+pub fn calculate_move_time(clock: i32, increment: i32, move_overhead: i32) -> i32 {
+    let max_time = clock.saturating_sub(move_overhead);
+    let move_time = max_time / 20 + increment / 2;
+    move_time.min(max_time).max(1)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::common::constants;
 
     fn assert_manage_time_without_exhausting(starting_time: i32, increment: i32) {
         let max_moves = if increment > 0 { 400 } else { 75 };
@@ -21,10 +18,11 @@ mod tests {
         let mut remaining_time = starting_time;
 
         for _move_number in 1..=max_moves {
-            let move_time = calculate_move_time(remaining_time, increment);
+            let move_time =
+                calculate_move_time(remaining_time, increment, constants::BUFFER_TIME as i32);
             assert!(
-                move_time >= 10,
-                "Allocated time {move_time}ms is less than minimum 10ms"
+                move_time >= 1,
+                "Allocated time {move_time}ms is less than minimum 1ms"
             );
 
             remaining_time -=
@@ -57,4 +55,13 @@ mod tests {
     time_case!(case_5000_20000, 5000, 20000);
     time_case!(case_60000_60000, 60000, 60000);
     time_case!(case_0_10000, 0, 10000);
+
+    #[test]
+    fn respects_custom_move_overhead() {
+        assert_eq!(calculate_move_time(1000, 0, 50), 47);
+        assert_eq!(calculate_move_time(1000, 0, 500), 25);
+        assert_eq!(calculate_move_time(1000, 2000, 100), 900);
+        assert_eq!(calculate_move_time(1000, 2000, 0), 1000);
+        assert_eq!(calculate_move_time(100, 2000, 500), 1);
+    }
 }
