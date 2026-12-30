@@ -24,6 +24,7 @@ pub fn search(
     let timer = Instant::now();
 
     for current_depth in 1..=depth {
+        search_state.seldepth = 0;
         search_state.move_ordering.decay_history();
 
         // Aspiration Windows
@@ -95,8 +96,14 @@ pub fn search(
         if emit_info {
             let score_str = format_score(search_state.score);
             println!(
-                "info depth {} score {} nodes {} time {} nps {} pv {}",
-                current_depth, score_str, search_state.nodes, time_ms, nps, pv_string
+                "info depth {} seldepth {} score {} nodes {} time {} nps {} pv {}",
+                current_depth,
+                search_state.seldepth,
+                score_str,
+                search_state.nodes,
+                time_ms,
+                nps,
+                pv_string
             );
         }
     }
@@ -124,5 +131,24 @@ mod tests {
         assert_eq!(format_score(-500), "cp -500");
         assert_eq!(format_score(MAX_CENTIPAWN_EVAL - 1), "mate 1");
         assert_eq!(format_score(MAX_CENTIPAWN_EVAL - 3), "mate 2");
+    }
+
+    #[test]
+    fn test_seldepth_tracks_and_resets() {
+        use crate::common::helpers::STARTING_FEN;
+
+        let mut board = BoardState::parse_fen(STARTING_FEN);
+        let cancel = AtomicBool::new(false);
+        let mut search_state = SearchState::new();
+
+        search(&mut board, 1, &cancel, false, &mut search_state);
+        assert_eq!(search_state.seldepth, 1);
+
+        let mut tactical_board = BoardState::parse_fen("4k3/8/3p4/4p3/3P4/8/8/4K3 w - - 0 1");
+        search(&mut tactical_board, 1, &cancel, false, &mut search_state);
+        assert_eq!(search_state.seldepth, 2);
+
+        search_state.reset_search();
+        assert_eq!(search_state.seldepth, 0);
     }
 }

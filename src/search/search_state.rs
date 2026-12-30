@@ -8,6 +8,7 @@ pub struct SearchState {
     pub best_move: Move,
     pub score: i16,
     pub nodes: i32,
+    pub seldepth: u8,
     pub move_ordering: MoveOrdering,
     pub tt: TranspositionTable,
 
@@ -21,6 +22,7 @@ impl SearchState {
             best_move: Move::NO_MOVE,
             score: 0,
             nodes: 0,
+            seldepth: 0,
             move_ordering: MoveOrdering::new(),
             tt: TranspositionTable::new(TranspositionTable::DEFAULT_CAPACITY),
             captures_stack: [MoveList::new(); MAX_PLY],
@@ -32,6 +34,7 @@ impl SearchState {
         self.best_move = Move::NO_MOVE;
         self.score = 0;
         self.nodes = 0;
+        self.seldepth = 0;
         self.reset_heuristics();
     }
 

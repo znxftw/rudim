@@ -17,6 +17,8 @@ pub fn search(
         return 0;
     }
 
+    search_state.seldepth = search_state.seldepth.max(ply);
+
     if ply as usize >= MAX_PLY {
         return evaluate(board_state);
     }

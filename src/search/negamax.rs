@@ -46,6 +46,8 @@ fn search_internal(
         return 0;
     }
 
+    ctx.search_state.seldepth = ctx.search_state.seldepth.max(ply);
+
     ctx.pv_table.clear(ply as usize);
 
     let mut best_move = Move::NO_MOVE;
