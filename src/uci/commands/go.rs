@@ -57,11 +57,16 @@ impl UciClient {
         let cancel_for_search = Arc::clone(&cancel_token);
         let search_state = Arc::clone(&self.search_state);
         let time_limits = time_allocation.map(|alloc| {
-            TimeLimits::new(
-                Instant::now(),
-                Duration::from_millis(alloc.soft_ms.max(0) as u64),
-                Duration::from_millis(alloc.hard_ms.max(0) as u64),
-            )
+            let now = Instant::now();
+            if movetime == -1 {
+                TimeLimits::new(
+                    now,
+                    Duration::from_millis(alloc.soft_ms.max(0) as u64),
+                    Duration::from_millis(alloc.hard_ms.max(0) as u64),
+                )
+            } else {
+                TimeLimits::new_fixed(now, Duration::from_millis(alloc.hard_ms.max(0) as u64))
+            }
         });
 
         let handle = thread::spawn(move || {

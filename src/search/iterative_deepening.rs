@@ -20,6 +20,8 @@ pub fn search(
     let mut pv_table = PvTable::new();
 
     let mut last_score: i16 = 0;
+    let mut previous_best_move = Move::NO_MOVE;
+    let mut stability_count: u8 = 0;
 
     let timer = Instant::now();
 
@@ -79,6 +81,13 @@ pub fn search(
         previous_pv = pv_table.line().to_vec();
         search_state.best_move = previous_pv.first().copied().unwrap_or(Move::NO_MOVE);
 
+        if search_state.best_move != Move::NO_MOVE && search_state.best_move == previous_best_move {
+            stability_count = stability_count.saturating_add(1);
+        } else {
+            stability_count = 0;
+        }
+        previous_best_move = search_state.best_move;
+
         let time_ms = timer.elapsed().as_millis().max(1) as f64;
         let nps = (search_state.nodes as f64 / time_ms * 1000.0) as i32;
 
@@ -109,13 +118,29 @@ pub fn search(
             );
         }
 
-        if search_state.soft_time_exceeded() {
+        let time_scale = stability_time_scale(current_depth, stability_count);
+        if search_state.soft_time_exceeded_scaled(time_scale) {
             break;
         }
     }
 
     search_state.time_limits = None;
     search_state.enforce_time_limit = false;
+}
+
+fn stability_time_scale(depth: u8, stability_count: u8) -> f64 {
+    if depth < 4 {
+        return 1.0;
+    }
+
+    match stability_count {
+        0 => 1.30,
+        1 => 1.15,
+        2 => 1.00,
+        3 => 0.90,
+        4 => 0.80,
+        _ => 0.70,
+    }
 }
 
 pub fn format_score(score: i16) -> String {
@@ -181,5 +206,18 @@ mod tests {
         assert_ne!(search_state.best_move, Move::NO_MOVE);
         assert!(search_state.time_limits.is_none());
         assert!(!search_state.enforce_time_limit);
+    }
+
+    #[test]
+    fn test_stability_time_scale() {
+        assert_eq!(stability_time_scale(1, 0), 1.0);
+        assert_eq!(stability_time_scale(3, 5), 1.0);
+        assert_eq!(stability_time_scale(4, 0), 1.30);
+        assert_eq!(stability_time_scale(4, 1), 1.15);
+        assert_eq!(stability_time_scale(4, 2), 1.00);
+        assert_eq!(stability_time_scale(4, 3), 0.90);
+        assert_eq!(stability_time_scale(4, 4), 0.80);
+        assert_eq!(stability_time_scale(6, 5), 0.70);
+        assert_eq!(stability_time_scale(10, 20), 0.70);
     }
 }

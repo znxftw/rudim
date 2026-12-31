@@ -13,6 +13,7 @@ pub struct TimeLimits {
     pub start: Instant,
     pub soft_limit: Duration,
     pub hard_limit: Duration,
+    pub allow_scaling: bool,
 }
 
 impl TimeLimits {
@@ -21,12 +22,32 @@ impl TimeLimits {
             start,
             soft_limit,
             hard_limit,
+            allow_scaling: true,
+        }
+    }
+
+    pub fn new_fixed(start: Instant, limit: Duration) -> Self {
+        Self {
+            start,
+            soft_limit: limit,
+            hard_limit: limit,
+            allow_scaling: false,
         }
     }
 
     #[inline]
     pub fn soft_exceeded(&self) -> bool {
-        self.start.elapsed() >= self.soft_limit
+        self.soft_exceeded_scaled(1.0)
+    }
+
+    #[inline]
+    pub fn soft_exceeded_scaled(&self, scale: f64) -> bool {
+        let scaled_soft = if self.allow_scaling {
+            self.soft_limit.mul_f64(scale.max(0.0)).min(self.hard_limit)
+        } else {
+            self.soft_limit
+        };
+        self.start.elapsed() >= scaled_soft
     }
 
     #[inline]
@@ -98,8 +119,13 @@ impl SearchState {
 
     #[inline]
     pub fn soft_time_exceeded(&self) -> bool {
+        self.soft_time_exceeded_scaled(1.0)
+    }
+
+    #[inline]
+    pub fn soft_time_exceeded_scaled(&self, scale: f64) -> bool {
         self.time_limits
-            .is_some_and(|limits| limits.soft_exceeded())
+            .is_some_and(|limits| limits.soft_exceeded_scaled(scale))
     }
 }
 
@@ -155,5 +181,32 @@ mod tests {
             Duration::from_secs(60),
         ));
         assert!(state.soft_time_exceeded());
+    }
+
+    #[test]
+    fn soft_time_exceeded_scaled_respects_scaling_and_hard_cap() {
+        let now = Instant::now();
+        let past_start = now - Duration::from_millis(80);
+
+        // Dynamic soft limit of 100ms scaled by 0.70 => 70ms (exceeded at 80ms).
+        let dynamic = TimeLimits::new(
+            past_start,
+            Duration::from_millis(100),
+            Duration::from_millis(300),
+        );
+        assert!(!dynamic.soft_exceeded_scaled(1.0));
+        assert!(dynamic.soft_exceeded_scaled(0.70));
+
+        // Dynamic soft limit scaled up past hard limit is capped at hard limit (90ms > 80ms).
+        let capped = TimeLimits::new(
+            past_start,
+            Duration::from_millis(100),
+            Duration::from_millis(90),
+        );
+        assert!(!capped.soft_exceeded_scaled(1.30));
+
+        // Fixed limit (go movetime) ignores scaling.
+        let fixed = TimeLimits::new_fixed(past_start, Duration::from_millis(100));
+        assert!(!fixed.soft_exceeded_scaled(0.70));
     }
 }
