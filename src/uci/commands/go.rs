@@ -2,6 +2,7 @@ use crate::common::constants;
 use crate::common::moves::Move;
 use crate::common::side::Side;
 use crate::search::search_state::TimeLimits;
+use crate::uci::time_management::TimeAllocation;
 use crate::uci::{
     SEARCH_STATE, SearchHandle, UciClient, get_parameter, has_flag, output_best_move,
     time_management,
@@ -42,7 +43,7 @@ impl UciClient {
             }
         };
 
-        let (allotted_time, search_depth) = resolve_search_limits(
+        let (time_allocation, search_depth) = resolve_search_limits(
             infinite,
             movetime,
             clock,
@@ -55,9 +56,12 @@ impl UciClient {
         let board = Arc::clone(&self.board);
         let cancel_for_search = Arc::clone(&cancel_token);
         let search_state = Arc::clone(&self.search_state);
-        let time_limits = (allotted_time != -1).then(|| {
-            let limit = Duration::from_millis(allotted_time as u64);
-            TimeLimits::new(Instant::now(), limit, limit)
+        let time_limits = time_allocation.map(|alloc| {
+            TimeLimits::new(
+                Instant::now(),
+                Duration::from_millis(alloc.soft_ms.max(0) as u64),
+                Duration::from_millis(alloc.hard_ms.max(0) as u64),
+            )
         });
 
         let handle = thread::spawn(move || {
@@ -99,26 +103,34 @@ fn resolve_search_limits(
     movestogo: i32,
     depth: u8,
     move_overhead: i32,
-) -> (i32, u8) {
-    let allotted_time = if infinite {
-        -1
+) -> (Option<TimeAllocation>, u8) {
+    let time_allocation = if infinite {
+        None
     } else if movetime == -1 {
         if clock == -1 {
-            -1
+            None
         } else {
-            time_management::calculate_move_time(clock, increment, move_overhead, movestogo)
+            Some(time_management::calculate_time_limits(
+                clock,
+                increment,
+                move_overhead,
+                movestogo,
+            ))
         }
     } else {
-        movetime
+        Some(TimeAllocation {
+            soft_ms: movetime,
+            hard_ms: movetime,
+        })
     };
 
-    let search_depth = if infinite || allotted_time != -1 {
+    let search_depth = if infinite || time_allocation.is_some() {
         constants::MAX_SEARCH_DEPTH
     } else {
         depth
     };
 
-    (allotted_time, search_depth)
+    (time_allocation, search_depth)
 }
 
 #[cfg(test)]
@@ -130,36 +142,60 @@ mod tests {
     fn resolve_limits_for_infinite_ignores_time_and_uses_max_depth() {
         assert_eq!(
             resolve_search_limits(true, -1, -1, -1, -1, 8, 50),
-            (-1, constants::MAX_SEARCH_DEPTH)
+            (None, constants::MAX_SEARCH_DEPTH)
         );
         assert_eq!(
             resolve_search_limits(true, 1000, 60000, 1000, 10, 4, 50),
-            (-1, constants::MAX_SEARCH_DEPTH)
+            (None, constants::MAX_SEARCH_DEPTH)
         );
     }
 
     #[test]
     fn resolve_limits_for_non_infinite_modes() {
-        assert_eq!(resolve_search_limits(false, -1, -1, -1, -1, 6, 50), (-1, 6));
-        assert_eq!(resolve_search_limits(false, -1, -1, -1, 10, 6, 50), (-1, 6));
+        assert_eq!(
+            resolve_search_limits(false, -1, -1, -1, -1, 6, 50),
+            (None, 6)
+        );
+        assert_eq!(
+            resolve_search_limits(false, -1, -1, -1, 10, 6, 50),
+            (None, 6)
+        );
         assert_eq!(
             resolve_search_limits(false, 500, -1, -1, 10, 6, 50),
-            (500, constants::MAX_SEARCH_DEPTH)
+            (
+                Some(TimeAllocation {
+                    soft_ms: 500,
+                    hard_ms: 500,
+                }),
+                constants::MAX_SEARCH_DEPTH
+            )
         );
         assert_eq!(
             resolve_search_limits(false, -1, 60000, 1000, -1, 6, 50),
             (
-                time_management::calculate_move_time(60000, 1000, 50, -1),
+                Some(time_management::calculate_time_limits(60000, 1000, 50, -1)),
                 constants::MAX_SEARCH_DEPTH
             )
         );
         assert_eq!(
             resolve_search_limits(false, -1, 1000, 2000, -1, 6, 200),
-            (800, constants::MAX_SEARCH_DEPTH)
+            (
+                Some(TimeAllocation {
+                    soft_ms: 480,
+                    hard_ms: 800,
+                }),
+                constants::MAX_SEARCH_DEPTH
+            )
         );
         assert_eq!(
             resolve_search_limits(false, -1, 1000, 0, 10, 6, 50),
-            (95, constants::MAX_SEARCH_DEPTH)
+            (
+                Some(TimeAllocation {
+                    soft_ms: 57,
+                    hard_ms: 285,
+                }),
+                constants::MAX_SEARCH_DEPTH
+            )
         );
     }
 

@@ -1,8 +1,34 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeAllocation {
+    pub soft_ms: i32,
+    pub hard_ms: i32,
+}
+
 pub fn calculate_move_time(clock: i32, increment: i32, move_overhead: i32, movestogo: i32) -> i32 {
     let max_time = clock.saturating_sub(move_overhead);
     let divisor = if movestogo > 0 { movestogo } else { 20 };
     let move_time = max_time / divisor + increment / 2;
     move_time.min(max_time).max(1)
+}
+
+pub fn calculate_time_limits(
+    clock: i32,
+    increment: i32,
+    move_overhead: i32,
+    movestogo: i32,
+) -> TimeAllocation {
+    let max_time = clock.saturating_sub(move_overhead);
+    let optimum = calculate_move_time(clock, increment, move_overhead, movestogo);
+
+    let soft_ms = ((optimum as i64 * 60) / 100).max(1) as i32;
+    let hard_cap = if movestogo > 1 {
+        ((max_time as i64 * 80) / 100) as i32
+    } else {
+        max_time
+    };
+    let hard_ms = optimum.saturating_mul(3).min(hard_cap).max(1);
+
+    TimeAllocation { soft_ms, hard_ms }
 }
 
 #[cfg(test)]
@@ -95,6 +121,74 @@ mod tests {
                 remaining_time > 0,
                 "Ran out of time with {moves_left} moves left. Remaining: {remaining_time}ms"
             );
+        }
+    }
+
+    #[test]
+    fn splits_soft_and_hard_time_limits() {
+        assert_eq!(
+            calculate_time_limits(10000, 0, 50, -1),
+            TimeAllocation {
+                soft_ms: 298,
+                hard_ms: 1491,
+            }
+        );
+        assert_eq!(
+            calculate_time_limits(1000, 2000, 100, -1),
+            TimeAllocation {
+                soft_ms: 540,
+                hard_ms: 900,
+            }
+        );
+        assert_eq!(
+            calculate_time_limits(1000, 0, 50, 1),
+            TimeAllocation {
+                soft_ms: 570,
+                hard_ms: 950,
+            }
+        );
+        assert_eq!(
+            calculate_time_limits(2000, 0, 50, 2),
+            TimeAllocation {
+                soft_ms: 585,
+                hard_ms: 1560,
+            }
+        );
+        assert_eq!(
+            calculate_time_limits(1000, 0, 50, 10),
+            TimeAllocation {
+                soft_ms: 57,
+                hard_ms: 285,
+            }
+        );
+        assert_eq!(
+            calculate_time_limits(100, 2000, 500, -1),
+            TimeAllocation {
+                soft_ms: 1,
+                hard_ms: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn soft_limit_is_always_within_hard_limit() {
+        let cases = [
+            (0, 0, 50, -1),
+            (50, 0, 50, -1),
+            (51, 0, 50, -1),
+            (1000, 0, 50, 1),
+            (1000, 0, 50, 2),
+            (1000, 0, 50, 40),
+            (60000, 1000, 50, -1),
+            (60000, 1000, 50, 20),
+        ];
+
+        for (clock, inc, overhead, movestogo) in cases {
+            let alloc = calculate_time_limits(clock, inc, overhead, movestogo);
+            let max_time = clock.saturating_sub(overhead).max(1);
+            assert!(alloc.soft_ms >= 1);
+            assert!(alloc.soft_ms <= alloc.hard_ms);
+            assert!(alloc.hard_ms <= max_time);
         }
     }
 }
