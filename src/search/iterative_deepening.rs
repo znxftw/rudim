@@ -7,6 +7,10 @@ use crate::search::search_state::SearchState;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+const SCORE_DROP_THRESHOLD: i16 = 25;
+const SCORE_DROP_SCALE_MAX: f64 = 1.50;
+const FAIL_LOW_BONUS: f64 = 0.25;
+
 pub fn search(
     board_state: &mut BoardState,
     depth: u8,
@@ -44,6 +48,7 @@ pub fn search(
         }
 
         let mut current_score;
+        let mut failed_low = false;
 
         loop {
             current_score = negamax::search(
@@ -63,6 +68,7 @@ pub fn search(
 
             // TODO: Gradually expand window?
             if current_score <= alpha {
+                failed_low = true;
                 alpha = i16::MIN + 1;
             } else if current_score >= beta {
                 beta = i16::MAX - 1;
@@ -71,6 +77,7 @@ pub fn search(
             }
         }
 
+        let previous_score = last_score;
         last_score = current_score;
         search_state.score = current_score;
 
@@ -118,7 +125,8 @@ pub fn search(
             );
         }
 
-        let time_scale = stability_time_scale(current_depth, stability_count);
+        let time_scale = stability_time_scale(current_depth, stability_count)
+            * score_drop_time_scale(current_depth, previous_score, current_score, failed_low);
         if search_state.soft_time_exceeded_scaled(time_scale) {
             break;
         }
@@ -126,6 +134,31 @@ pub fn search(
 
     search_state.time_limits = None;
     search_state.enforce_time_limit = false;
+}
+
+fn score_drop_time_scale(
+    depth: u8,
+    previous_score: i16,
+    current_score: i16,
+    failed_low: bool,
+) -> f64 {
+    if depth < 4 {
+        return 1.0;
+    }
+
+    let drop = previous_score.saturating_sub(current_score);
+    let mut scale = 1.0;
+
+    if drop > SCORE_DROP_THRESHOLD {
+        let extra = ((drop - SCORE_DROP_THRESHOLD) as f64 / 100.0).min(0.50);
+        scale += extra;
+    }
+
+    if failed_low {
+        scale += FAIL_LOW_BONUS;
+    }
+
+    scale.min(SCORE_DROP_SCALE_MAX)
 }
 
 fn stability_time_scale(depth: u8, stability_count: u8) -> f64 {
@@ -219,5 +252,20 @@ mod tests {
         assert_eq!(stability_time_scale(4, 4), 0.80);
         assert_eq!(stability_time_scale(6, 5), 0.70);
         assert_eq!(stability_time_scale(10, 20), 0.70);
+    }
+
+    #[test]
+    fn test_score_drop_time_scale() {
+        assert_eq!(score_drop_time_scale(1, 100, -100, true), 1.0);
+        assert_eq!(score_drop_time_scale(3, 100, -100, true), 1.0);
+
+        assert_eq!(score_drop_time_scale(4, 50, 80, false), 1.0);
+        assert_eq!(score_drop_time_scale(4, 50, 25, false), 1.0);
+
+        assert!((score_drop_time_scale(4, 50, 0, false) - 1.25).abs() < 1e-9);
+        assert!((score_drop_time_scale(4, 100, -50, false) - 1.50).abs() < 1e-9);
+
+        assert!((score_drop_time_scale(4, 50, 50, true) - 1.25).abs() < 1e-9);
+        assert!((score_drop_time_scale(4, 100, 0, true) - 1.50).abs() < 1e-9);
     }
 }
