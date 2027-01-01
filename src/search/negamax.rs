@@ -216,6 +216,7 @@ fn search_internal(
 
         let mut score;
         let next_on_pv = ctx.on_pv_path && Some(move_obj) == pv_move;
+        let nodes_before = ctx.search_state.nodes;
 
         // REDUCTION: Late Move Reductions
         if needs_lmr {
@@ -284,6 +285,11 @@ fn search_internal(
 
         if ctx.cancellation_token.load(Ordering::Relaxed) {
             return 0;
+        }
+
+        if ply == 0 {
+            let searched = ctx.search_state.nodes.saturating_sub(nodes_before) as u64;
+            ctx.search_state.add_root_nodes(move_obj, searched);
         }
 
         if score > best_score {

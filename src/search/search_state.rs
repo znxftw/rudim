@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const TIME_CHECK_MASK: i32 = 1023;
+const ROOT_NODE_TABLE_SIZE: usize = 64 * 64;
 
 #[derive(Debug, Clone, Copy)]
 pub struct TimeLimits {
@@ -65,6 +66,7 @@ pub struct SearchState {
     pub tt: TranspositionTable,
     pub time_limits: Option<TimeLimits>,
     pub enforce_time_limit: bool,
+    pub root_nodes: Box<[u64]>,
 
     pub captures_stack: [MoveList; MAX_PLY],
     pub quiets_stack: [MoveList; MAX_PLY],
@@ -81,6 +83,7 @@ impl SearchState {
             tt: TranspositionTable::new(TranspositionTable::DEFAULT_CAPACITY),
             time_limits: None,
             enforce_time_limit: false,
+            root_nodes: vec![0; ROOT_NODE_TABLE_SIZE].into_boxed_slice(),
             captures_stack: [MoveList::new(); MAX_PLY],
             quiets_stack: [MoveList::new(); MAX_PLY],
         }
@@ -92,7 +95,20 @@ impl SearchState {
         self.nodes = 0;
         self.seldepth = 0;
         self.enforce_time_limit = false;
+        self.root_nodes.fill(0);
         self.reset_heuristics();
+    }
+
+    #[inline(always)]
+    pub fn add_root_nodes(&mut self, mv: Move, nodes: u64) {
+        let idx = (mv.0 & 0x0FFF) as usize;
+        self.root_nodes[idx] += nodes;
+    }
+
+    #[inline(always)]
+    pub fn root_nodes_for(&self, mv: Move) -> u64 {
+        let idx = (mv.0 & 0x0FFF) as usize;
+        self.root_nodes[idx]
     }
 
     pub fn reset_heuristics(&mut self) {
@@ -208,5 +224,26 @@ mod tests {
         // Fixed limit (go movetime) ignores scaling.
         let fixed = TimeLimits::new_fixed(past_start, Duration::from_millis(100));
         assert!(!fixed.soft_exceeded_scaled(0.70));
+    }
+
+    #[test]
+    fn root_nodes_accumulate_and_reset() {
+        use crate::common::move_type::MoveType;
+        use crate::common::square::Square;
+
+        let mut state = SearchState::new();
+        let e2e4 = Move::new(Square::E2, Square::E4, MoveType::Quiet);
+        let d2d4 = Move::new(Square::D2, Square::D4, MoveType::Quiet);
+
+        state.add_root_nodes(e2e4, 120);
+        state.add_root_nodes(e2e4, 80);
+        state.add_root_nodes(d2d4, 50);
+
+        assert_eq!(state.root_nodes_for(e2e4), 200);
+        assert_eq!(state.root_nodes_for(d2d4), 50);
+
+        state.reset_search();
+        assert_eq!(state.root_nodes_for(e2e4), 0);
+        assert_eq!(state.root_nodes_for(d2d4), 0);
     }
 }

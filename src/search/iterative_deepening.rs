@@ -10,6 +10,10 @@ use std::time::Instant;
 const SCORE_DROP_THRESHOLD: i16 = 25;
 const SCORE_DROP_SCALE_MAX: f64 = 1.50;
 const FAIL_LOW_BONUS: f64 = 0.25;
+const NODE_TM_BASE: f64 = 1.50;
+const NODE_TM_SCALE: f64 = 1.00;
+const NODE_TM_MIN: f64 = 0.50;
+const NODE_TM_MAX: f64 = 1.50;
 
 pub fn search(
     board_state: &mut BoardState,
@@ -125,8 +129,14 @@ pub fn search(
             );
         }
 
+        let best_move_nodes = search_state.root_nodes_for(search_state.best_move);
         let time_scale = stability_time_scale(current_depth, stability_count)
-            * score_drop_time_scale(current_depth, previous_score, current_score, failed_low);
+            * score_drop_time_scale(current_depth, previous_score, current_score, failed_low)
+            * node_time_scale(
+                current_depth,
+                best_move_nodes,
+                search_state.nodes.max(0) as u64,
+            );
         if search_state.soft_time_exceeded_scaled(time_scale) {
             break;
         }
@@ -134,6 +144,15 @@ pub fn search(
 
     search_state.time_limits = None;
     search_state.enforce_time_limit = false;
+}
+
+fn node_time_scale(depth: u8, best_move_nodes: u64, total_nodes: u64) -> f64 {
+    if depth < 4 || total_nodes == 0 {
+        return 1.0;
+    }
+
+    let best_move_frac = (best_move_nodes as f64 / total_nodes as f64).clamp(0.0, 1.0);
+    ((NODE_TM_BASE - best_move_frac) * NODE_TM_SCALE).clamp(NODE_TM_MIN, NODE_TM_MAX)
 }
 
 fn score_drop_time_scale(
@@ -267,5 +286,22 @@ mod tests {
 
         assert!((score_drop_time_scale(4, 50, 50, true) - 1.25).abs() < 1e-9);
         assert!((score_drop_time_scale(4, 100, 0, true) - 1.50).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_node_time_scale() {
+        assert_eq!(node_time_scale(1, 90, 100), 1.0);
+        assert_eq!(node_time_scale(3, 90, 100), 1.0);
+        assert_eq!(node_time_scale(4, 0, 0), 1.0);
+
+        // Easy move (90% nodes on best move) -> 0.60x
+        assert!((node_time_scale(4, 90, 100) - 0.60).abs() < 1e-9);
+        // Neutral move (50% nodes) -> 1.00x
+        assert!((node_time_scale(4, 50, 100) - 1.00).abs() < 1e-9);
+        // Contested position (20% nodes) -> 1.30x
+        assert!((node_time_scale(4, 20, 100) - 1.30).abs() < 1e-9);
+        // Extreme clamps
+        assert!((node_time_scale(4, 100, 100) - 0.50).abs() < 1e-9);
+        assert!((node_time_scale(4, 0, 100) - 1.50).abs() < 1e-9);
     }
 }
