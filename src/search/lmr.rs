@@ -12,6 +12,6 @@ pub fn needs_reduction(
 pub fn get_reduction(depth: u8, number_of_legal_moves: usize) -> u8 {
     let d = depth as f64;
     let m = number_of_legal_moves as f64;
-    let red = 0.36 + (d.ln() * m.ln() / 2.26);
+    let red = 0.36 + (d.ln() * m.ln() / 2.26); // SPSA
     (red.round() as u8).min(depth - 1)
 }

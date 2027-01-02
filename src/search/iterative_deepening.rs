@@ -7,14 +7,14 @@ use crate::search::search_state::SearchState;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-const STAB_BASE: f64 = 1.32;
-const STAB_SLOPE: f64 = 0.11;
+const STAB_BASE: f64 = 1.32; // SPSA
+const STAB_SLOPE: f64 = 0.11; // SPSA
 const STAB_MIN: f64 = 0.70;
-const SCORE_DROP_THRESHOLD: i16 = 25;
-const SCORE_DROP_SCALE_MAX: f64 = 1.49;
-const FAIL_LOW_BONUS: f64 = 0.24;
-const NODE_TM_BASE: f64 = 1.52;
-const NODE_TM_SCALE: f64 = 1.08;
+const SCORE_DROP_THRESHOLD: i16 = 25; // SPSA (unchanged)
+const SCORE_DROP_SCALE_MAX: f64 = 1.49; // SPSA
+const FAIL_LOW_BONUS: f64 = 0.24; // SPSA
+const NODE_TM_BASE: f64 = 1.52; // SPSA
+const NODE_TM_SCALE: f64 = 1.08; // SPSA
 const NODE_TM_MIN: f64 = 0.50;
 const NODE_TM_MAX: f64 = 1.50;
 

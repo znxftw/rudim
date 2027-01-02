@@ -102,7 +102,7 @@ fn search_internal(
 
     if has_static_eval {
         static_eval = evaluate(board_state);
-        let margin = 161 * depth as i16;
+        let margin = 161 * depth as i16; // SPSA
         if static_eval.saturating_sub(margin) >= beta {
             return static_eval;
         }
@@ -197,6 +197,7 @@ fn search_internal(
             && depth < 3
             && !is_tactical
             && static_eval.saturating_add(171 * depth as i16) <= alpha
+        // SPSA
         {
             board_state.unmake_move(move_obj);
             continue;
@@ -207,6 +208,7 @@ fn search_internal(
             && depth < 4
             && !is_tactical
             && number_of_legal_moves >= 5 + (depth as usize * depth as usize)
+        // SPSA
         {
             board_state.unmake_move(move_obj);
             continue;
