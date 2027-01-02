@@ -7,11 +7,14 @@ use crate::search::search_state::SearchState;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+const STAB_BASE: f64 = 1.32;
+const STAB_SLOPE: f64 = 0.11;
+const STAB_MIN: f64 = 0.70;
 const SCORE_DROP_THRESHOLD: i16 = 25;
-const SCORE_DROP_SCALE_MAX: f64 = 1.50;
-const FAIL_LOW_BONUS: f64 = 0.25;
-const NODE_TM_BASE: f64 = 1.50;
-const NODE_TM_SCALE: f64 = 1.00;
+const SCORE_DROP_SCALE_MAX: f64 = 1.49;
+const FAIL_LOW_BONUS: f64 = 0.24;
+const NODE_TM_BASE: f64 = 1.52;
+const NODE_TM_SCALE: f64 = 1.08;
 const NODE_TM_MIN: f64 = 0.50;
 const NODE_TM_MAX: f64 = 1.50;
 
@@ -185,14 +188,8 @@ fn stability_time_scale(depth: u8, stability_count: u8) -> f64 {
         return 1.0;
     }
 
-    match stability_count {
-        0 => 1.30,
-        1 => 1.15,
-        2 => 1.00,
-        3 => 0.90,
-        4 => 0.80,
-        _ => 0.70,
-    }
+    let steps = stability_count.min(5) as f64;
+    (STAB_BASE - STAB_SLOPE * steps).max(STAB_MIN)
 }
 
 pub fn format_score(score: i16) -> String {
@@ -264,13 +261,13 @@ mod tests {
     fn test_stability_time_scale() {
         assert_eq!(stability_time_scale(1, 0), 1.0);
         assert_eq!(stability_time_scale(3, 5), 1.0);
-        assert_eq!(stability_time_scale(4, 0), 1.30);
-        assert_eq!(stability_time_scale(4, 1), 1.15);
-        assert_eq!(stability_time_scale(4, 2), 1.00);
-        assert_eq!(stability_time_scale(4, 3), 0.90);
-        assert_eq!(stability_time_scale(4, 4), 0.80);
-        assert_eq!(stability_time_scale(6, 5), 0.70);
-        assert_eq!(stability_time_scale(10, 20), 0.70);
+        assert!((stability_time_scale(4, 0) - 1.32).abs() < 1e-9);
+        assert!((stability_time_scale(4, 1) - 1.21).abs() < 1e-9);
+        assert!((stability_time_scale(4, 2) - 1.10).abs() < 1e-9);
+        assert!((stability_time_scale(4, 3) - 0.99).abs() < 1e-9);
+        assert!((stability_time_scale(4, 4) - 0.88).abs() < 1e-9);
+        assert!((stability_time_scale(6, 5) - 0.77).abs() < 1e-9);
+        assert!((stability_time_scale(10, 20) - 0.77).abs() < 1e-9);
     }
 
     #[test]
@@ -282,10 +279,10 @@ mod tests {
         assert_eq!(score_drop_time_scale(4, 50, 25, false), 1.0);
 
         assert!((score_drop_time_scale(4, 50, 0, false) - 1.25).abs() < 1e-9);
-        assert!((score_drop_time_scale(4, 100, -50, false) - 1.50).abs() < 1e-9);
+        assert!((score_drop_time_scale(4, 100, -50, false) - 1.49).abs() < 1e-9);
 
-        assert!((score_drop_time_scale(4, 50, 50, true) - 1.25).abs() < 1e-9);
-        assert!((score_drop_time_scale(4, 100, 0, true) - 1.50).abs() < 1e-9);
+        assert!((score_drop_time_scale(4, 50, 50, true) - 1.24).abs() < 1e-9);
+        assert!((score_drop_time_scale(4, 100, 0, true) - 1.49).abs() < 1e-9);
     }
 
     #[test]
@@ -294,14 +291,14 @@ mod tests {
         assert_eq!(node_time_scale(3, 90, 100), 1.0);
         assert_eq!(node_time_scale(4, 0, 0), 1.0);
 
-        // Easy move (90% nodes on best move) -> 0.60x
-        assert!((node_time_scale(4, 90, 100) - 0.60).abs() < 1e-9);
-        // Neutral move (50% nodes) -> 1.00x
-        assert!((node_time_scale(4, 50, 100) - 1.00).abs() < 1e-9);
-        // Contested position (20% nodes) -> 1.30x
-        assert!((node_time_scale(4, 20, 100) - 1.30).abs() < 1e-9);
+        // Easy move (90% nodes on best move) -> (1.52 - 0.90) * 1.08 = 0.6696
+        assert!((node_time_scale(4, 90, 100) - 0.6696).abs() < 1e-9);
+        // Neutral move (50% nodes) -> (1.52 - 0.50) * 1.08 = 1.1016
+        assert!((node_time_scale(4, 50, 100) - 1.1016).abs() < 1e-9);
+        // Contested position (20% nodes) -> (1.52 - 0.20) * 1.08 = 1.4256
+        assert!((node_time_scale(4, 20, 100) - 1.4256).abs() < 1e-9);
         // Extreme clamps
-        assert!((node_time_scale(4, 100, 100) - 0.50).abs() < 1e-9);
+        assert!((node_time_scale(4, 100, 100) - 0.5616).abs() < 1e-9);
         assert!((node_time_scale(4, 0, 100) - 1.50).abs() < 1e-9);
     }
 }
