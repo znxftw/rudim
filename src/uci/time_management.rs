@@ -1,6 +1,6 @@
-const BASE_DIVISOR: i32 = 18;
-const SOFT_PCT: i64 = 61;
-const HARD_PCT: i64 = 308;
+const BASE_DIVISOR: i32 = 18; // SPSA
+const SOFT_PCT: i64 = 61; // SPSA
+const HARD_PCT: i64 = 308; // SPSA
 const HARD_CAP_PCT: i64 = 80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,7 +16,7 @@ pub fn calculate_move_time(clock: i32, increment: i32, move_overhead: i32, moves
     } else {
         BASE_DIVISOR
     };
-    let move_time = max_time / divisor + increment / 2;
+    let move_time = max_time / divisor + increment / 2; // SPSA (unchanged)
     move_time.min(max_time).max(1)
 }
 
