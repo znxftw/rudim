@@ -96,7 +96,6 @@ impl SearchState {
         self.seldepth = 0;
         self.enforce_time_limit = false;
         self.root_nodes.fill(0);
-        self.reset_heuristics();
     }
 
     #[inline(always)]
@@ -245,5 +244,27 @@ mod tests {
         state.reset_search();
         assert_eq!(state.root_nodes_for(e2e4), 0);
         assert_eq!(state.root_nodes_for(d2d4), 0);
+    }
+
+    #[test]
+    fn reset_search_preserves_heuristics_until_reset_heuristics() {
+        use crate::common::move_type::MoveType;
+        use crate::common::piece::Piece;
+        use crate::common::side::Side;
+        use crate::common::square::Square;
+
+        let mut state = SearchState::new();
+        let mv = Move::new(Square::E2, Square::E4, MoveType::Quiet);
+        state.move_ordering.add_killer_move(mv, 0);
+        state.move_ordering.update_history(0, mv, 1000);
+        state
+            .move_ordering
+            .add_counter_move(Side::White, Piece::Pawn, Square::E4, mv);
+
+        state.reset_search();
+        assert!(!state.move_ordering.is_move_heuristic_empty());
+
+        state.reset_heuristics();
+        assert!(state.move_ordering.is_move_heuristic_empty());
     }
 }

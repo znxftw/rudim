@@ -53,9 +53,13 @@ impl MoveOrdering {
     }
 
     pub fn reset(&mut self) {
-        self.killer_moves = [[Move::NO_MOVE; MAX_PLY]; 2];
+        self.clear_killers();
         self.history_moves = [[0; SQUARES]; PIECES * 2];
         self.counter_moves = [[[Move::NO_MOVE; SQUARES]; PIECES]; SIDES];
+    }
+
+    pub fn clear_killers(&mut self) {
+        self.killer_moves = [[Move::NO_MOVE; MAX_PLY]; 2];
     }
 
     pub fn decay_history(&mut self) {

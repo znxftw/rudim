@@ -92,10 +92,10 @@ macro_rules! tactic_test_case {
     };
 }
 
-traversal_test_case!(traversal_starting, STARTING_FEN, 464147, 35, 13);
-traversal_test_case!(traversal_endgame, ENDGAME_FEN, 310134, 317, 17);
-traversal_test_case!(traversal_advanced, ADVANCED_MOVE_FEN, 2714075, 2876, 16);
-traversal_test_case!(traversal_kiwi_pete, KIWI_PETE_FEN, 1648661, -282, 12);
+traversal_test_case!(traversal_starting, STARTING_FEN, 390457, 37, 13);
+traversal_test_case!(traversal_endgame, ENDGAME_FEN, 655206, 286, 17);
+traversal_test_case!(traversal_advanced, ADVANCED_MOVE_FEN, 3622843, 2612, 16);
+traversal_test_case!(traversal_kiwi_pete, KIWI_PETE_FEN, 1003321, -330, 12);
 
 tactic_test_case!(
     tactic_random_puzzle_position,

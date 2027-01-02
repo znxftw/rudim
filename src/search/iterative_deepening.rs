@@ -26,6 +26,8 @@ pub fn search(
     search_state: &mut SearchState,
 ) {
     search_state.reset_search();
+    search_state.move_ordering.clear_killers();
+    search_state.move_ordering.decay_history();
 
     let mut previous_pv = Vec::new();
     let mut pv_table = PvTable::new();
@@ -39,7 +41,6 @@ pub fn search(
     for current_depth in 1..=depth {
         search_state.seldepth = 0;
         search_state.enforce_time_limit = current_depth > 1;
-        search_state.move_ordering.decay_history();
 
         // Aspiration Windows
         let mut alpha = i16::MIN + 1;
@@ -300,5 +301,43 @@ mod tests {
         // Extreme clamps
         assert!((node_time_scale(4, 100, 100) - 0.5616).abs() < 1e-9);
         assert!((node_time_scale(4, 0, 100) - 1.50).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_search_decays_history_once_and_clears_killers_only() {
+        use crate::common::helpers::STARTING_FEN;
+        use crate::common::move_type::MoveType;
+        use crate::common::piece::Piece;
+        use crate::common::side::Side;
+        use crate::common::square::Square;
+
+        let mut board = BoardState::parse_fen(STARTING_FEN);
+        let cancel = AtomicBool::new(false);
+        let mut search_state = SearchState::new();
+
+        let counter_mv = Move::new(Square::G1, Square::F3, MoveType::Quiet);
+        let stale_killer = Move::new(Square::H2, Square::H4, MoveType::Quiet);
+        // White pawn history on A1 cannot be touched during legal search.
+        search_state.move_ordering.history_moves[0][Square::A1 as usize] = 1024;
+        search_state.move_ordering.add_killer_move(stale_killer, 0);
+        search_state.move_ordering.add_counter_move(
+            Side::Black,
+            Piece::Pawn,
+            Square::A1,
+            counter_mv,
+        );
+
+        search(&mut board, 3, &cancel, false, &mut search_state);
+
+        assert_eq!(
+            search_state.move_ordering.history_moves[0][Square::A1 as usize],
+            512
+        );
+        assert_eq!(
+            search_state.move_ordering.counter_moves[Side::Black as usize][Piece::Pawn as usize]
+                [Square::A1 as usize],
+            counter_mv
+        );
+        assert_ne!(search_state.move_ordering.killer_moves[0][0], stale_killer);
     }
 }
