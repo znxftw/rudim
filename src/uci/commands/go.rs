@@ -186,7 +186,7 @@ mod tests {
             resolve_search_limits(false, -1, 1000, 2000, -1, 6, 200),
             (
                 Some(TimeAllocation {
-                    soft_ms: 480,
+                    soft_ms: 488,
                     hard_ms: 800,
                 }),
                 constants::MAX_SEARCH_DEPTH
@@ -197,7 +197,7 @@ mod tests {
             (
                 Some(TimeAllocation {
                     soft_ms: 57,
-                    hard_ms: 285,
+                    hard_ms: 292,
                 }),
                 constants::MAX_SEARCH_DEPTH
             )

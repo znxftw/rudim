@@ -1,3 +1,8 @@
+const BASE_DIVISOR: i32 = 18;
+const SOFT_PCT: i64 = 61;
+const HARD_PCT: i64 = 308;
+const HARD_CAP_PCT: i64 = 80;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeAllocation {
     pub soft_ms: i32,
@@ -6,7 +11,11 @@ pub struct TimeAllocation {
 
 pub fn calculate_move_time(clock: i32, increment: i32, move_overhead: i32, movestogo: i32) -> i32 {
     let max_time = clock.saturating_sub(move_overhead);
-    let divisor = if movestogo > 0 { movestogo } else { 20 };
+    let divisor = if movestogo > 0 {
+        movestogo
+    } else {
+        BASE_DIVISOR
+    };
     let move_time = max_time / divisor + increment / 2;
     move_time.min(max_time).max(1)
 }
@@ -20,13 +29,17 @@ pub fn calculate_time_limits(
     let max_time = clock.saturating_sub(move_overhead);
     let optimum = calculate_move_time(clock, increment, move_overhead, movestogo);
 
-    let soft_ms = ((optimum as i64 * 60) / 100).max(1) as i32;
     let hard_cap = if movestogo > 1 {
-        ((max_time as i64 * 80) / 100) as i32
+        ((max_time as i64 * HARD_CAP_PCT) / 100) as i32
     } else {
         max_time
     };
-    let hard_ms = optimum.saturating_mul(3).min(hard_cap).max(1);
+    let hard_ms = ((optimum as i64 * HARD_PCT) / 100)
+        .min(hard_cap as i64)
+        .max(1) as i32;
+    let soft_ms = ((optimum as i64 * SOFT_PCT) / 100)
+        .min(hard_ms as i64)
+        .max(1) as i32;
 
     TimeAllocation { soft_ms, hard_ms }
 }
@@ -85,8 +98,8 @@ mod tests {
 
     #[test]
     fn respects_custom_move_overhead() {
-        assert_eq!(calculate_move_time(1000, 0, 50, -1), 47);
-        assert_eq!(calculate_move_time(1000, 0, 500, -1), 25);
+        assert_eq!(calculate_move_time(1000, 0, 50, -1), 52);
+        assert_eq!(calculate_move_time(1000, 0, 500, -1), 27);
         assert_eq!(calculate_move_time(1000, 2000, 100, -1), 900);
         assert_eq!(calculate_move_time(1000, 2000, 0, -1), 1000);
         assert_eq!(calculate_move_time(100, 2000, 500, -1), 1);
@@ -99,9 +112,9 @@ mod tests {
         assert_eq!(calculate_move_time(1000, 200, 50, 10), 195);
         assert_eq!(calculate_move_time(1000, 2000, 50, 1), 950);
         assert_eq!(calculate_move_time(100, 0, 500, 1), 1);
-        // Invalid (<= 0) movestogo falls back to default divisor of 20.
-        assert_eq!(calculate_move_time(1000, 0, 50, 0), 47);
-        assert_eq!(calculate_move_time(1000, 0, 50, -5), 47);
+        // Invalid (<= 0) movestogo falls back to default divisor of 18.
+        assert_eq!(calculate_move_time(1000, 0, 50, 0), 52);
+        assert_eq!(calculate_move_time(1000, 0, 50, -5), 52);
     }
 
     #[test]
@@ -129,28 +142,28 @@ mod tests {
         assert_eq!(
             calculate_time_limits(10000, 0, 50, -1),
             TimeAllocation {
-                soft_ms: 298,
-                hard_ms: 1491,
+                soft_ms: 336,
+                hard_ms: 1700,
             }
         );
         assert_eq!(
             calculate_time_limits(1000, 2000, 100, -1),
             TimeAllocation {
-                soft_ms: 540,
+                soft_ms: 549,
                 hard_ms: 900,
             }
         );
         assert_eq!(
             calculate_time_limits(1000, 0, 50, 1),
             TimeAllocation {
-                soft_ms: 570,
+                soft_ms: 579,
                 hard_ms: 950,
             }
         );
         assert_eq!(
             calculate_time_limits(2000, 0, 50, 2),
             TimeAllocation {
-                soft_ms: 585,
+                soft_ms: 594,
                 hard_ms: 1560,
             }
         );
@@ -158,7 +171,7 @@ mod tests {
             calculate_time_limits(1000, 0, 50, 10),
             TimeAllocation {
                 soft_ms: 57,
-                hard_ms: 285,
+                hard_ms: 292,
             }
         );
         assert_eq!(
